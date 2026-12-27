@@ -1,0 +1,42 @@
+[Unit]
+Description=celld cell
+Wants=network-online.target
+After=network-online.target celld-execd.service celld-ai.service
+
+[Service]
+ExecStart=/usr/local/bin/celld serve -c /etc/celld/celld.yaml
+User=celld
+Group=celld
+Restart=always
+RestartSec=5
+UMask=0077
+StateDirectory=celld/cell
+# 0711: node_exporter can follow a link to the metrics file and can list nothing.
+StateDirectoryMode=0711
+WorkingDirectory=/var/lib/celld/cell
+# The log of its units, and the socket of the AI sessions.
+SupplementaryGroups=systemd-journal celld-ai
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

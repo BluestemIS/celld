@@ -1,0 +1,75 @@
+# celld
+
+**Self-healing for a small fleet of Linux hosts, without a central controller.**
+
+Each host runs a small daemon, its *cell*. The cell watches the services of its host, restarts them within strict limits, and can install the host's updates. The hosts talk over an mTLS message bus (embedded [NATS JetStream](https://nats.io)). The bus only coordinates: who may act now, who should wait, and whether everything is paused. No machine has root on the others.
+
+> **Status: experimental.** celld was built for one small fleet. The configuration may change between versions. Every role starts in `observe` mode and changes nothing until you say so. Read [the security model](docs/architecture.md#security-model) before you change that.
+
+## What it does
+
+- **Restarts what is broken**, with cooldowns and hourly limits that survive crashes and reboots.
+- **Stands down when the cause is elsewhere.** If a database fails, the hosts that depend on it wait and do not restart their own services.
+- **Fails closed.** Without a majority of the brokers, or without a valid pause switch, nobody changes anything.
+- **Installs updates by itself** in a maintenance window, one host of a group at a time. With [Incus](https://linuxcontainers.org/incus/), guests get a snapshot first and go back to it if the update goes wrong.
+- **Can ask a language model** when a restart does not help. The model sees redacted copies in a session without credentials, and can only suggest. A change of a file needs a second, independent review and two signatures.
+- **Reports** through Prometheus metrics, a read-only dashboard, and one message per incident to [ntfy](https://ntfy.sh).
+
+## Try it
+
+You need Go 1.24 or later, OpenSSL and a Linux machine with systemd. The demo needs no root, observes one unit and changes nothing.
+
+```bash
+make build
+examples/demo/run.sh dbus.service
+```
+
+It prints the commands to look at the mesh, release it, watch it and pause it.
+
+## Commands
+
+One program has all roles. `celld <command> -c <config>`:
+
+| Service | Runs on | What it does |
+|---|---|---|
+| `broker` | 1 or 3 hosts | The message bus. SIGHUP reloads identities and permissions |
+| `serve` | every host | The cell: watches units, decides, asks the executor |
+| `execd` | every host | The executor: the only service that restarts units and writes files |
+| `ai` | hosts with AI sessions | Runs the sessions, under a user of its own |
+| `warden` | Incus hypervisors | Snapshots, rollback, app containers, updates of the hypervisor |
+| `steward` | one host | Collects reviews and commits approved changes to a Git repository |
+| `reviewer` | a second hypervisor | Judges changes that other hosts propose. It has no tools |
+| `ambassador` | one host | Turns the events of an incident into one message |
+| `perimeter` | a FreeBSD firewall | Read-only sensor for PF, services, interfaces and DNS |
+| `dashboard` | anywhere | Read-only web page |
+
+| Operator command | |
+|---|---|
+| `status`, `watch` | Hosts, pause and quorum; live events |
+| `pause`, `unpause` | Stop the mesh or one host (`-host`); release it, with a passphrase |
+| `control keygen`, `control init` | Create the pause switch |
+| `care` | What this host would do about its updates |
+| `recovery` | Open rollbacks on a hypervisor, and how to close a frozen one |
+| `acl` | Broker accounts from the list of identities |
+| `keygen` | A signing key |
+| `propose`, `converge`, `snapshot-req`, `recall` | Do one step by hand |
+| `guard` | Checks the tool calls of an AI agent, as a pre-tool hook (JSON on stdin) |
+
+## Documentation
+
+- [Architecture and security model](docs/architecture.md)
+- [Setup](docs/setup.md): from observing to acting
+- [Configuration](docs/configuration.md), with [examples](examples/) for every role and [systemd units](examples/systemd/)
+
+## Development
+
+```bash
+make test     # starts real brokers on loopback; takes several minutes
+make build    # Linux and FreeBSD, amd64
+```
+
+Some tests need a real Incus or a real model and are skipped unless you set `CELLD_TEST_*` variables. Tests with timing can fail on a busy machine; run such a test alone before you look for a bug.
+
+## License
+
+Copyright 2026 Jon Trembley. Licensed under the [Apache License, Version 2.0](LICENSE).

@@ -1,0 +1,17 @@
+# celld steward -c /etc/celld/steward.yaml    One per mesh. The only writer of the Git repository with managed files.
+authority: {mode: observe}
+host: mgmt1
+nats:
+  url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
+  cert_file: /etc/celld/tls/steward.crt
+  key_file: /etc/celld/tls/steward.key
+  ca_file: /etc/celld/tls/ca.crt
+  control:
+    keys_file: /etc/celld/control_keys.yaml
+    seen_file: /var/lib/celld/steward/control.json
+key_file: /etc/celld/keys/ed25519.key
+trusted_keys_file: /etc/celld/trusted_keys.yaml
+seen_file: /var/lib/celld/steward/seen-steward.log
+metrics_file: /var/lib/celld/steward/celld_steward.prom
+repo_dir: /var/lib/celld/steward/repo # has hosts/<host>/<file>
+protected_paths: [hosts/edge/] # no proposal may change these

@@ -1,0 +1,19 @@
+# celld perimeter -c /usr/local/etc/celld/perimeter.yaml    Read-only sensor for a FreeBSD firewall. It changes nothing.
+authority: {mode: observe}
+host: firewall
+nats:
+  url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
+  cert_file: /usr/local/etc/celld/tls/perimeter.crt
+  key_file: /usr/local/etc/celld/tls/perimeter.key
+  ca_file: /usr/local/etc/celld/tls/ca.crt
+  control:
+    keys_file: /usr/local/etc/celld/control_keys.yaml
+    seen_file: /var/db/celld/control.json
+metrics_file: /var/tmp/node_exporter/celld_perimeter.prom
+poll_interval_sec: 15
+check_pf: true
+pf_status_file: /var/run/celld-pf-status # so that the sensor needs no root, see docs/configuration.md
+services: [unbound, sshd]
+interfaces: [em0]
+dns_server: 127.0.0.1:53
+dns_query_name: node1.example.com

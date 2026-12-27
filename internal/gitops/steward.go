@@ -1,0 +1,867 @@
+package gitops
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"celld/internal/authority"
+	"celld/internal/envelope"
+	"celld/internal/guard"
+	"celld/internal/nervous"
+	"celld/internal/opik"
+	"celld/internal/protocol"
+	"celld/internal/redact"
+	"github.com/nats-io/nats.go"
+)
+
+// StewardConfig configures the deterministic Policy Gate & Git Steward daemon.
+type StewardConfig struct {
+	Host            string         `yaml:"host"`
+	NATS            nervous.Config `yaml:"nats"`
+	Opik            opik.Config    `yaml:"opik,omitempty"`
+	KeyFile         string         `yaml:"key_file"`
+	TrustedKeysFile string         `yaml:"trusted_keys_file"`
+	RepoDir         string         `yaml:"repo_dir"`
+	SeenFile        string         `yaml:"seen_file"` // messages already used
+	MetricsFile     string         `yaml:"metrics_file,omitempty"`
+	// ProtectedPaths of the repository that no proposal may change, besides the built-in ones.
+	ProtectedPaths []string `yaml:"protected_paths,omitempty"`
+}
+
+// MaxPendingAge is how long the Steward waits for a verdict.
+const MaxPendingAge = 15 * time.Minute
+
+type pendingReview struct {
+	req ReviewRequest
+	at  time.Time
+}
+
+// Steward verifies proposals, enforces host-scope + T3 rules, dispatches cross-HV reviews,
+// and commits approved changes with cryptographic trailers.
+type Steward struct {
+	gate  *authority.Gate
+	cfg   StewardConfig
+	nc    *nervous.Client
+	oc    *opik.Client
+	priv  ed25519.PrivateKey
+	trust *TrustStore
+	sign  *envelope.Signer
+	guard *envelope.Guard
+	files *Setup // nil without metrics
+
+	mu            sync.Mutex
+	pending       map[string]pendingReview
+	done          map[string]bool
+	peerApprovals map[string]map[string]envelope.PeerApproval // host -> repoPath -> latest PeerApproval
+
+	repo sync.Mutex // for changes of the repository
+}
+
+// NewSteward loads keys/trust store and initializes a Steward.
+func NewSteward(cfg StewardConfig, nc *nervous.Client, oc *opik.Client) (*Steward, error) {
+	if err := guard.Protect(cfg.ProtectedPaths...); err != nil {
+		return nil, err
+	}
+	if cfg.SeenFile == "" {
+		cfg.SeenFile = "/var/lib/celld/seen-steward.log"
+	}
+	var files *Setup
+	if cfg.MetricsFile != "" {
+		repo := Part{PartRepo, func() error { return checkRepo(cfg.RepoDir) }}
+		files = NewSetup(append(Files(cfg.KeyFile, cfg.TrustedKeysFile, cfg.SeenFile), repo)...)
+	}
+	if nc.Gate().Mode() != authority.Enforce {
+		return &Steward{cfg: cfg, nc: nc, gate: nc.Gate(), oc: oc, files: files}, nil
+	}
+	priv, err := LoadPrivateKey(cfg.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("load steward key: %w", err)
+	}
+	trust, err := LoadTrustStore(cfg.TrustedKeysFile)
+	if err != nil {
+		return nil, fmt.Errorf("load trust store: %w", err)
+	}
+	guard, err := envelope.NewGuard("steward", cfg.SeenFile, trust)
+	if err != nil {
+		return nil, fmt.Errorf("used messages: %w", err)
+	}
+	st := &Steward{
+		sign:          envelope.NewSigner(cfg.Host, envelope.Steward, priv),
+		guard:         guard,
+		files:         files,
+		gate:          nc.Gate(),
+		cfg:           cfg,
+		nc:            nc,
+		oc:            oc,
+		priv:          priv,
+		trust:         trust,
+		pending:       make(map[string]pendingReview),
+		done:          make(map[string]bool),
+		peerApprovals: make(map[string]map[string]envelope.PeerApproval),
+	}
+	st.loadPeerApprovals()
+	return st, nil
+}
+
+func (s *Steward) peerApprovalsPath() string {
+	if s.cfg.SeenFile == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(s.cfg.SeenFile), "peer_approvals.json")
+}
+
+func (s *Steward) loadPeerApprovals() {
+	path := s.peerApprovalsPath()
+	if path == "" {
+		return
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("celld steward: read %s: %v", path, err)
+		}
+		return
+	}
+	var loaded map[string]map[string]envelope.PeerApproval
+	if err := json.Unmarshal(b, &loaded); err != nil {
+		log.Printf("celld steward: parse %s: %v", path, err)
+		return
+	}
+	if loaded != nil {
+		s.peerApprovals = loaded
+	}
+}
+
+func (s *Steward) savePeerApprovals() {
+	path := s.peerApprovalsPath()
+	if path == "" {
+		return
+	}
+	cutoff := time.Now().Add(-envelope.ApprovalTTL).UnixMilli()
+	pruned := make(map[string]map[string]envelope.PeerApproval, len(s.peerApprovals))
+	for host, byPath := range s.peerApprovals {
+		for rel, pa := range byPath {
+			if pa.Issued < cutoff {
+				continue
+			}
+			if pruned[host] == nil {
+				pruned[host] = make(map[string]envelope.PeerApproval)
+			}
+			pruned[host][rel] = pa
+		}
+	}
+	s.peerApprovals = pruned
+	b, err := json.Marshal(pruned)
+	if err != nil {
+		log.Printf("celld steward: marshal peer approvals: %v", err)
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		log.Printf("celld steward: write %s: %v", tmp, err)
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		log.Printf("celld steward: rename %s: %v", path, err)
+	}
+}
+
+// Guard gives the metrics of refused messages.
+func (s *Steward) Guard() *envelope.Guard { return s.guard }
+
+// Metrics is for one caller at a time.
+func (s *Steward) Metrics() string {
+	return "# HELP celld_steward_up Always 1 when the Steward is running.\n# TYPE celld_steward_up gauge\ncelld_steward_up 1\n" +
+		roleMetrics(s.nc, s.files, s.guard)
+}
+
+// roleMetrics is what the Steward and the reviewer report in the same way.
+func roleMetrics(nc *nervous.Client, files *Setup, guard *envelope.Guard) string {
+	role, connected := nc.Gate().Role(), 0
+	if nc.Connected() {
+		connected = 1
+	}
+	return fmt.Sprintf("# HELP celld_%[1]s_nats_connected 1 when connected to the mesh.\n# TYPE celld_%[1]s_nats_connected gauge\ncelld_%[1]s_nats_connected %[2]d\n", role, connected) +
+		nc.Gate().Metrics() + nervous.ControlMetrics(role, nc.ControlUsable()) + files.Metrics(role, time.Now()) +
+		envelope.Metrics(guard) + redact.Default.Metrics(role)
+}
+
+// Run subscribes to proposal submissions and peer verdicts until ctx is cancelled.
+func (s *Steward) Run(ctx context.Context) error {
+	if s.gate.Mode() != authority.Enforce {
+		<-ctx.Done()
+		return nil
+	}
+
+	sub1, err := s.nc.SubscribeAll("mesh.proposals.*.submit", func(m *nats.Msg) {
+		if envelope.Claims(envelope.Undo, m) {
+			u, from, err := envelope.Receive[Undo](s.guard, envelope.Undo, m)
+			if err == nil && u.Host != from {
+				err = fmt.Errorf("%s wants to undo a change of %q", from, u.Host)
+			}
+			if err != nil {
+				log.Printf("celld steward: %v", err)
+				return
+			}
+			s.HandleUndo(ctx, u)
+			return
+		}
+		p, from, err := envelope.Receive[Proposal](s.guard, envelope.Proposal, m)
+		if err == nil && p.Host != from {
+			err = fmt.Errorf("%s sent a proposal of %q", from, p.Host)
+		}
+		if err != nil {
+			log.Printf("celld steward: %v", err)
+			return
+		}
+		s.HandleProposal(ctx, p)
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sub1.Unsubscribe() }()
+	defer s.guard.Close()
+
+	sub2, err := s.nc.SubscribeAll("mesh.proposals.*.verdict", func(m *nats.Msg) {
+		v, from, err := envelope.Receive[PeerVerdict](s.guard, envelope.Verdict, m)
+		if err == nil && v.ReviewerHost != from {
+			err = fmt.Errorf("%s sent a verdict of %q", from, v.ReviewerHost)
+		}
+		if err != nil {
+			log.Printf("celld steward: %v", err)
+			return
+		}
+		s.HandleVerdict(ctx, v)
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sub2.Unsubscribe() }()
+
+	sub3, err := s.nc.SubscribeAll("mesh.proposals.*.pull", func(m *nats.Msg) {
+		pr, host, err := envelope.Receive[PullRequest](s.guard, envelope.Pull, m)
+		if err != nil {
+			log.Printf("celld steward: %v", err)
+			return
+		}
+		if pr.Host != "" && pr.Host != host {
+			return
+		}
+		// Answer only the host that asked. The Steward must not publish to any subject a request names.
+		id, ok := strings.CutPrefix(pr.Reply, protocol.PullReplyPrefix(host))
+		if !ok || id == "" || id != protocol.SanitizeToken(id) {
+			log.Printf("celld steward: pull from %s rejected: invalid reply subject", host)
+			return
+		}
+		st, err := s.BuildHostState(host)
+		if err != nil {
+			log.Printf("celld steward: BuildHostState(%s) failed: %v", host, err)
+			return
+		}
+		if err := s.sign.Publish(s.nc.Conn(), envelope.State, pr.Reply, st); err != nil {
+			log.Printf("celld steward: state for %s not sent: %v", host, err)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sub3.Unsubscribe() }()
+
+	log.Printf("celld steward running host=%s repo=%s trusted=%d", s.cfg.Host, s.cfg.RepoDir, len(s.trust.Hosts))
+	<-ctx.Done()
+	return nil
+}
+
+const maxHostStateFileBytes = 256 * 1024
+
+// BuildHostState reads the files under hosts/<host>/ for Pull-GitOps convergence and approves each one.
+// It reads them from the commit at HEAD and not from the working tree, where a change can lie that was
+// never committed: an approval must be true for the commit it names.
+func (s *Steward) BuildHostState(host string) (HostState, error) {
+	if !s.gate.Allow("state", host) {
+		return HostState{}, fmt.Errorf("authority denied state")
+	}
+
+	if host == "" || strings.Contains(host, "/") || strings.Contains(host, "..") {
+		return HostState{}, fmt.Errorf("invalid host %q", host)
+	}
+	commit, err := s.git("rev-parse", "HEAD")
+	if err != nil {
+		return HostState{}, err
+	}
+	commit = strings.TrimSpace(commit)
+	short, err := s.git("rev-parse", "--short", commit)
+	if err != nil {
+		return HostState{}, err
+	}
+	tree, err := s.git("ls-tree", "-r", "-l", "-z", commit, "--", fmt.Sprintf("hosts/%s/", host))
+	if err != nil {
+		return HostState{}, err
+	}
+
+	st := HostState{
+		Host:      host,
+		CommitSHA: strings.TrimSpace(short),
+		Files:     make(map[string]string),
+		Approvals: make(map[string]envelope.FileApproval),
+		GateHost:  s.cfg.Host,
+	}
+	for _, entry := range strings.Split(strings.TrimSuffix(tree, "\x00"), "\x00") {
+		// mode, type, object and size, then a tab and the path
+		info, rel, _ := strings.Cut(entry, "\t")
+		f := strings.Fields(info)
+		if len(f) != 4 || !strings.HasPrefix(f[0], "100") { // no symlinks and no submodules
+			continue
+		}
+		if size, err := strconv.Atoi(f[3]); err != nil || size > maxHostStateFileBytes {
+			continue
+		}
+		if why := guard.CheckPath(filepath.Join(s.cfg.RepoDir, rel), s.cfg.RepoDir, s.cfg.RepoDir, true); why != "" {
+			continue
+		}
+		content, err := s.git("cat-file", "blob", f[2])
+		if err != nil {
+			return HostState{}, err
+		}
+		approval, err := s.sign.ApproveFile(host, rel, commit, []byte(content))
+		if err != nil {
+			return HostState{}, fmt.Errorf("approve %s: %w", rel, err)
+		}
+		s.mu.Lock()
+		if byPath := s.peerApprovals[host]; byPath != nil {
+			if pa, ok := byPath[rel]; ok && pa.SHA256 == approval.SHA256 {
+				paCopy := pa
+				approval.Peer = &paCopy
+			}
+		}
+		s.mu.Unlock()
+		st.Files[rel], st.Approvals[rel] = content, approval
+	}
+	st.Timestamp = time.Now().UTC()
+	return st, nil
+}
+
+func (s *Steward) git(args ...string) (string, error) {
+	out, err := exec.Command("git", append([]string{"-C", s.cfg.RepoDir}, args...)...).Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return string(out), nil
+}
+
+// HandleProposal deterministically validates signature, scope, T3 rules, and git apply --check.
+func (s *Steward) HandleProposal(ctx context.Context, p Proposal) {
+	if !s.gate.Allow("review_request", p.Host) {
+		return
+	}
+
+	if err := s.nc.MayAct(ctx, "review_request", p.Host, s.cfg.Host, p.Host); err != nil {
+		s.audit("proposal_paused", p.IncidentID, p.Host, "rejected", fmt.Sprintf("proposal=%s %v", p.ProposalID, err))
+		return
+	}
+
+	start := time.Now().UTC()
+	if err := s.validateProposal(p); err != nil {
+		s.reject(ctx, p, start, err.Error(), "proposal_rejected")
+		return
+	}
+	fileHashes, err := s.previewDiffHashes(p.Diff)
+	if err != nil {
+		s.reject(ctx, p, start, err.Error(), "proposal_rejected")
+		return
+	}
+	req := ReviewRequest{
+		Proposal:   p,
+		GateHost:   s.cfg.Host,
+		FileHashes: fileHashes,
+	}
+	req.GateSig = SignCanonical(s.priv, req.CanonicalBytes())
+
+	s.mu.Lock()
+	for id, old := range s.pending {
+		if time.Since(old.at) > MaxPendingAge {
+			delete(s.pending, id)
+			s.done[id] = true
+		}
+	}
+	_, waiting := s.pending[p.ProposalID]
+	used := waiting || s.done[p.ProposalID]
+	if !used {
+		s.pending[p.ProposalID] = pendingReview{req, time.Now()}
+	}
+	s.mu.Unlock()
+	if used {
+		// Not s.reject: the result would look like the outcome of the first proposal.
+		s.audit("proposal_id_reused", p.IncidentID, p.Host, "rejected", "proposal="+p.ProposalID)
+		return
+	}
+
+	end := time.Now().UTC()
+	s.audit("proposal_gated", p.IncidentID, p.Host, "ok", fmt.Sprintf("proposal=%s files=%v", p.ProposalID, p.Files))
+	if s.oc != nil {
+		s.oc.CreateSpan(ctx, opik.Span{
+			TraceID:   p.IncidentID,
+			Name:      "steward:policy_gate",
+			Type:      "general",
+			StartTime: start,
+			EndTime:   &end,
+			Input:     map[string]any{"proposal_id": p.ProposalID, "host": p.Host, "files": p.Files},
+			Output:    map[string]any{"decision": "dispatch_peer_review"},
+		})
+	}
+	if err := s.sign.Publish(s.nc.Conn(), envelope.Review, ReviewSubject(p.ProposalID), req); err != nil {
+		log.Printf("celld steward: review of %s not requested: %v", p.ProposalID, err)
+	}
+}
+
+func (s *Steward) validateProposal(p Proposal) error {
+	if p.ProposalID == "" || p.IncidentID == "" || p.Host == "" {
+		return fmt.Errorf("missing proposal_id, incident_id, or host")
+	}
+	th, ok := s.trust.VerifyHost(p.Host, envelope.Cell, p.CanonicalBytes(), p.ProposerSig)
+	if !ok {
+		return fmt.Errorf("invalid proposer Ed25519 signature for %q", p.Host)
+	}
+	// The sender checks this too. An older one does not.
+	if err := redact.Default.Check("review", p); err != nil {
+		return err
+	}
+	if p.Hypervisor != th.Hypervisor {
+		return fmt.Errorf("hypervisor mismatch for %q: got %q want %q", p.Host, p.Hypervisor, th.Hypervisor)
+	}
+	diffFiles, err := ParseDiffFiles(p.Diff)
+	if err != nil {
+		return err
+	}
+	allowedPrefix := fmt.Sprintf("hosts/%s/", p.Host)
+	declared := make(map[string]bool, len(p.Files))
+	for _, f := range p.Files {
+		declared[filepath.ToSlash(filepath.Clean(f))] = true
+	}
+	for _, f := range diffFiles {
+		if !declared[f] {
+			return fmt.Errorf("diff touches undeclared file %q", f)
+		}
+		if why := guard.CheckPath(filepath.Join(s.cfg.RepoDir, f), s.cfg.RepoDir, s.cfg.RepoDir, true); why != "" {
+			return fmt.Errorf("policy guard rejected %q: %s", f, why)
+		}
+		if !strings.HasPrefix(f, allowedPrefix) {
+			return fmt.Errorf("scope violation: %s may only edit %s*, got %q", p.Host, allowedPrefix, f)
+		}
+	}
+	if err := s.checkBaseCommit(p.BaseCommit); err != nil {
+		return err
+	}
+	cmd := exec.Command("git", "-C", s.cfg.RepoDir, "apply", "--check", "-")
+	cmd.Stdin = strings.NewReader(p.Diff)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git apply --check failed: %s (%v)", strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
+// previewDiffHashes applies diff to HEAD in a temporary index (never touching the working tree or HEAD)
+// and returns the SHA-256 hex digest of each modified file's resulting content.
+func (s *Steward) previewDiffHashes(diff string) (map[string]string, error) {
+	files, err := ParseDiffFiles(diff)
+	if err != nil {
+		return nil, err
+	}
+	if len(files) == 0 {
+		return nil, nil
+	}
+	s.repo.Lock()
+	defer s.repo.Unlock()
+
+	tmpDir, err := os.MkdirTemp("", "celld-preview-*")
+	if err != nil {
+		return nil, fmt.Errorf("temp dir for diff preview: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+	idxEnv := append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(tmpDir, "index"))
+
+	readTree := exec.Command("git", "-C", s.cfg.RepoDir, "read-tree", "HEAD")
+	readTree.Env = idxEnv
+	if out, err := readTree.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("git read-tree HEAD: %s (%v)", strings.TrimSpace(string(out)), err)
+	}
+	apply := exec.Command("git", "-C", s.cfg.RepoDir, "apply", "--cached", "-")
+	apply.Env = idxEnv
+	apply.Stdin = strings.NewReader(diff)
+	if out, err := apply.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("git apply --cached: %s (%v)", strings.TrimSpace(string(out)), err)
+	}
+
+	hashes := make(map[string]string, len(files))
+	for _, rel := range files {
+		ls := exec.Command("git", "-C", s.cfg.RepoDir, "ls-files", "-s", "--", rel)
+		ls.Env = idxEnv
+		out, err := ls.Output()
+		if err != nil {
+			return nil, fmt.Errorf("git ls-files %s: %w", rel, err)
+		}
+		line := strings.TrimSpace(string(out))
+		if line == "" {
+			continue // deleted file
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			return nil, fmt.Errorf("unexpected ls-files output for %s: %q", rel, line)
+		}
+		blob, err := s.git("cat-file", "blob", fields[1])
+		if err != nil {
+			return nil, fmt.Errorf("read preview blob %s: %w", rel, err)
+		}
+		sum := sha256.Sum256([]byte(blob))
+		hashes[rel] = hex.EncodeToString(sum[:])
+	}
+	return hashes, nil
+}
+
+// checkBaseCommit rejects proposals built against a stale HEAD commit.
+func (s *Steward) checkBaseCommit(base string) error {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return nil
+	}
+	headOut, err := s.git("rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	head := strings.TrimSpace(headOut)
+	if head == base || (len(base) >= 7 && strings.HasPrefix(head, base)) {
+		return nil
+	}
+	return fmt.Errorf("stale base_commit %q (HEAD is %s)", base, head)
+}
+
+// HandleVerdict verifies peer signature and cross-hypervisor independence before committing.
+func (s *Steward) HandleVerdict(ctx context.Context, v PeerVerdict) {
+	if !s.gate.Allow("commit", s.cfg.Host) {
+		return
+	}
+
+	s.mu.Lock()
+	if s.done[v.ProposalID] {
+		s.mu.Unlock()
+		return
+	}
+	wait, ok := s.pending[v.ProposalID]
+	s.mu.Unlock()
+	if !ok {
+		return
+	}
+	req := wait.req
+	p := req.Proposal
+	if time.Since(wait.at) > MaxPendingAge {
+		s.audit("verdict_too_late", p.IncidentID, v.ReviewerHost, "rejected", "proposal="+v.ProposalID)
+		return
+	}
+	if v.ProposalDigest != p.Digest() {
+		s.audit("verdict_other_content", p.IncidentID, v.ReviewerHost, "rejected", "proposal="+v.ProposalID)
+		return
+	}
+	th, valid := s.trust.VerifyHost(v.ReviewerHost, envelope.Reviewer, v.CanonicalBytes(), v.PeerSig)
+	if !valid {
+		s.audit("verdict_invalid_sig", p.IncidentID, v.ReviewerHost, "rejected", fmt.Sprintf("proposal=%s", v.ProposalID))
+		return
+	}
+	if v.ReviewerHypervisor != th.Hypervisor {
+		s.audit("verdict_hv_mismatch", p.IncidentID, v.ReviewerHost, "rejected", fmt.Sprintf("proposal=%s", v.ProposalID))
+		return
+	}
+	if v.ReviewerHost == p.Host || v.ReviewerHypervisor == p.Hypervisor {
+		s.audit("verdict_same_hv_rejected", p.IncidentID, v.ReviewerHost, "rejected",
+			fmt.Sprintf("proposal=%s proposer_hv=%s reviewer_hv=%s", v.ProposalID, p.Hypervisor, v.ReviewerHypervisor))
+		return
+	}
+
+	s.mu.Lock()
+	if s.done[v.ProposalID] {
+		s.mu.Unlock()
+		return
+	}
+	s.done[v.ProposalID] = true
+	delete(s.pending, v.ProposalID)
+	s.mu.Unlock()
+
+	start := time.Now().UTC()
+	if v.Decision != "APPROVE" {
+		res := ProposalResult{
+			ProposalID:   p.ProposalID,
+			IncidentID:   p.IncidentID,
+			Host:         p.Host,
+			Status:       "peer_rejected",
+			Reason:       v.Critique,
+			PeerReviewer: fmt.Sprintf("%s (%s)", v.ReviewerHost, v.ReviewerHypervisor),
+			Timestamp:    start,
+		}
+		s.publishResult(res)
+		s.audit("proposal_peer_rejected", p.IncidentID, p.Host, "rejected", v.Critique)
+		if s.oc != nil {
+			end := time.Now().UTC()
+			s.oc.CreateSpan(ctx, opik.Span{
+				TraceID:   p.IncidentID,
+				Name:      "steward:git_merge",
+				Type:      "guardrail",
+				StartTime: start,
+				EndTime:   &end,
+				Output:    map[string]any{"status": "peer_rejected", "critique": v.Critique},
+			})
+		}
+		return
+	}
+
+	sha, err := s.applyAndCommit(ctx, req, v)
+	end := time.Now().UTC()
+	if err != nil {
+		s.audit("git_merge_failed", p.IncidentID, p.Host, "error", err.Error())
+		s.publishResult(ProposalResult{ProposalID: p.ProposalID, IncidentID: p.IncidentID, Host: p.Host, Status: "failed",
+			Reason: "the change was approved, but the Steward could not commit it", Timestamp: end})
+		return
+	}
+	if len(v.PeerApprovals) > 0 {
+		s.mu.Lock()
+		if s.peerApprovals == nil {
+			s.peerApprovals = make(map[string]map[string]envelope.PeerApproval)
+		}
+		if s.peerApprovals[p.Host] == nil {
+			s.peerApprovals[p.Host] = make(map[string]envelope.PeerApproval)
+		}
+		for rel, pa := range v.PeerApprovals {
+			s.peerApprovals[p.Host][rel] = pa
+		}
+		s.savePeerApprovals()
+		s.mu.Unlock()
+	}
+	res := ProposalResult{
+		ProposalID:   p.ProposalID,
+		IncidentID:   p.IncidentID,
+		Host:         p.Host,
+		Status:       "merged",
+		CommitSHA:    sha,
+		Files:        p.Files,
+		PeerReviewer: fmt.Sprintf("%s (%s)", v.ReviewerHost, v.ReviewerHypervisor),
+		Timestamp:    end,
+	}
+	s.publishResult(res)
+	s.pushState(p.Host)
+	s.audit("proposal_merged", p.IncidentID, p.Host, "ok",
+		fmt.Sprintf("proposal=%s sha=%s peer=%s", p.ProposalID, sha, res.PeerReviewer))
+	if s.oc != nil {
+		s.oc.CreateSpan(ctx, opik.Span{
+			TraceID:   p.IncidentID,
+			Name:      "steward:git_merge",
+			Type:      "general",
+			StartTime: start,
+			EndTime:   &end,
+			Input:     map[string]any{"proposal_id": p.ProposalID, "files": p.Files},
+			Output:    map[string]any{"status": "merged", "commit_sha": sha, "peer_reviewer": res.PeerReviewer},
+		})
+	}
+}
+
+func (s *Steward) pushState(host string) {
+	st, err := s.BuildHostState(host)
+	if err == nil {
+		err = s.sign.Publish(s.nc.Conn(), envelope.State, StateSubject(host), st)
+	}
+	if err != nil {
+		log.Printf("celld steward: state for %s not sent: %v", host, err)
+	}
+}
+
+// HandleUndo puts back what was there before a merged proposal. No reviewer is asked, because nothing new comes in.
+// The caller has checked that u comes from its host.
+func (s *Steward) HandleUndo(ctx context.Context, u Undo) {
+	if !s.gate.Allow("commit", u.Host) {
+		return
+	}
+	sha, files, err := s.undo(ctx, u)
+	res := ProposalResult{ProposalID: u.ProposalID, IncidentID: u.IncidentID, Host: u.Host, Status: "undone",
+		Reason: "the change did not help", CommitSHA: sha, Files: files, Timestamp: time.Now().UTC()}
+	if err != nil {
+		res.Status, res.Reason = "undo_failed", err.Error()
+		s.audit("proposal_undo_failed", u.IncidentID, u.Host, "error", fmt.Sprintf("proposal=%s %v", u.ProposalID, err))
+	} else {
+		s.audit("proposal_undone", u.IncidentID, u.Host, "ok", fmt.Sprintf("proposal=%s sha=%s", u.ProposalID, sha))
+	}
+	s.publishResult(res)
+	if err == nil {
+		s.pushState(u.Host)
+	}
+}
+
+func (s *Steward) undo(ctx context.Context, u Undo) (sha string, files []string, err error) {
+	if u.Host == "" || u.Host != protocol.SanitizeToken(u.Host) || u.ProposalID == "" || u.ProposalID != protocol.SanitizeToken(u.ProposalID) {
+		return "", nil, errors.New("invalid host or proposal_id")
+	}
+	if err := s.nc.MayAct(ctx, "commit", u.Host, s.cfg.Host, u.Host); err != nil {
+		return "", nil, err
+	}
+	s.repo.Lock()
+	defer s.repo.Unlock()
+	// Asked from Git, so that it also works after a restart of the Steward.
+	prefix := fmt.Sprintf("hosts/%s/", u.Host)
+	list, err := s.git("log", "-50", "--no-merges", "--format=%H%x00%ct%x00%B%x01", "--", prefix)
+	if err != nil {
+		return "", nil, err
+	}
+	commit := ""
+	for _, entry := range strings.Split(list, "\x01") {
+		f := strings.SplitN(strings.TrimSpace(entry), "\x00", 3)
+		if len(f) != 3 || !strings.HasPrefix(f[2], fmt.Sprintf("celld-agent(%s): ", u.Host)) ||
+			!strings.Contains(f[2]+"\n", "\nProposal-ID: "+u.ProposalID+"\n") {
+			continue
+		}
+		at, err := strconv.ParseInt(f[1], 10, 64)
+		if err != nil || time.Since(time.Unix(at, 0)) > MaxUndoAge {
+			return "", nil, errors.New("the change is too old to be taken back without a person")
+		}
+		commit = f[0]
+		break
+	}
+	if commit == "" {
+		return "", nil, errors.New("this host has no such change")
+	}
+	names, err := s.git("diff-tree", "--no-commit-id", "--name-only", "-r", "-z", commit)
+	if err != nil {
+		return "", nil, err
+	}
+	files = strings.Split(strings.TrimSuffix(names, "\x00"), "\x00")
+	for _, f := range files {
+		if !strings.HasPrefix(f, prefix) {
+			return "", nil, fmt.Errorf("the change is not only for this host: %q", f)
+		}
+		last, err := s.git("log", "-1", "--format=%H", "--", f)
+		if err != nil {
+			return "", nil, err
+		}
+		if strings.TrimSpace(last) != commit {
+			return "", nil, fmt.Errorf("%s was changed again since then", f)
+		}
+	}
+	diff, err := s.git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--binary", "--full-index", commit, commit+"^")
+	if err != nil {
+		return "", nil, err
+	}
+	sha, err = s.commitDiff(u.ProposalID, u.Host, diff, fmt.Sprintf("celld-undo(%s): the last change did not help\n\nUndoes-Proposal: %s\nUndoes-Commit: %s\nGate-Host: %s\n",
+		u.Host, u.ProposalID, commit, s.cfg.Host))
+	return sha, files, err
+}
+
+func (s *Steward) applyAndCommit(ctx context.Context, req ReviewRequest, v PeerVerdict) (string, error) {
+	if !s.gate.Allow("commit", req.Proposal.Host) {
+		return "", fmt.Errorf("authority denied commit")
+	}
+
+	p := req.Proposal
+	if err := s.nc.MayAct(ctx, "commit", p.Host, s.cfg.Host, p.Host); err != nil {
+		return "", err
+	}
+	msg := fmt.Sprintf("celld-agent(%s): %s\n\nIncident-ID: %s\nProposal-ID: %s\nProposal-Digest: %s\nProposer: %s (%s)\nProposer-Sig: %s\nGate-Host: %s\nGate-Sig: %s\nPeer-Reviewer: %s (%s)\nPeer-Model: %s\nPeer-Sig: %s\n",
+		p.Host, strings.TrimSpace(p.SymptomSummary),
+		p.IncidentID, p.ProposalID, p.Digest(),
+		p.Host, p.Hypervisor, p.ProposerSig,
+		req.GateHost, req.GateSig,
+		v.ReviewerHost, v.ReviewerHypervisor, v.Model, v.PeerSig,
+	)
+	s.repo.Lock()
+	defer s.repo.Unlock()
+	if err := s.checkBaseCommit(p.BaseCommit); err != nil {
+		return "", err
+	}
+	return s.commitDiff(p.ProposalID, p.Host, p.Diff, msg)
+}
+
+// commitDiff commits a diff, or leaves the repository as it was. The caller holds repo.
+func (s *Steward) commitDiff(id, host, diff, msg string) (string, error) {
+	// apply --index compares owner and times with what git remembers. After a chown or a restored backup they differ.
+	// It also fails for a file that was really changed. Whether that matters is for apply to say.
+	_, _ = s.git("update-index", "-q", "--refresh")
+	applyCmd := exec.Command("git", "-C", s.cfg.RepoDir, "apply", "--index", "-")
+	applyCmd.Stdin = strings.NewReader(diff)
+	if out, err := applyCmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("git apply --index: %s (%v)", strings.TrimSpace(string(out)), err)
+	}
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		// Left in the working tree, the change would make every later one for this file fail.
+		undo := exec.Command("git", "-C", s.cfg.RepoDir, "apply", "--index", "-R", "-")
+		undo.Stdin = strings.NewReader(diff)
+		if out, err := undo.CombinedOutput(); err != nil {
+			log.Printf("celld steward: proposal %s is not committed and still in the working tree: %s (%v)", id, strings.TrimSpace(string(out)), err)
+		}
+	}()
+	if !s.gate.Allow("commit", host) {
+		return "", fmt.Errorf("authority denied commit")
+	}
+	commitCmd := exec.Command("git", "-C", s.cfg.RepoDir, "commit", "-m", msg)
+	if out, err := commitCmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("git commit: %s (%v)", strings.TrimSpace(string(out)), err)
+	}
+	committed = true
+	shaOut, err := exec.Command("git", "-C", s.cfg.RepoDir, "rev-parse", "--short", "HEAD").Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(shaOut)), nil
+}
+
+func (s *Steward) reject(ctx context.Context, p Proposal, start time.Time, reason, event string) {
+	end := time.Now().UTC()
+	s.audit(event, p.IncidentID, p.Host, "rejected", reason)
+	if s.oc != nil && p.IncidentID != "" {
+		s.oc.CreateSpan(ctx, opik.Span{
+			TraceID:   p.IncidentID,
+			Name:      "steward:policy_gate",
+			Type:      "guardrail",
+			StartTime: start,
+			EndTime:   &end,
+			Input:     map[string]any{"proposal_id": p.ProposalID, "host": p.Host, "files": p.Files},
+			Output:    map[string]any{"decision": "reject", "reason": reason},
+		})
+	}
+	s.publishResult(ProposalResult{
+		ProposalID: p.ProposalID,
+		IncidentID: p.IncidentID,
+		Host:       p.Host,
+		Status:     "rejected",
+		Reason:     reason,
+		Timestamp:  end,
+	})
+}
+
+func (s *Steward) publishResult(res ProposalResult) {
+	if err := s.sign.Publish(s.nc.Conn(), envelope.Result, ResultSubject(res.ProposalID), res); err != nil {
+		log.Printf("celld steward: result of %s not sent: %v", res.ProposalID, err)
+	}
+}
+
+func (s *Steward) audit(event, incID, host, result, detail string) {
+	log.Printf("celld steward event=%s host=%s result=%s detail=%q", event, host, result, detail)
+	_ = s.nc.PublishAudit(protocol.AuditEvent{
+		Host:       s.cfg.Host,
+		Event:      event,
+		IncidentID: incID,
+		Action:     "gitops",
+		Result:     result,
+		Detail:     detail,
+	})
+}

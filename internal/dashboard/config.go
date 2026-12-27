@@ -1,0 +1,99 @@
+package dashboard
+
+import (
+	"os"
+	"strings"
+
+	"celld/internal/nervous"
+)
+
+// Config configures the strictly read-only celldash web dashboard server.
+type Config struct {
+	ListenAddr       string         `yaml:"listen_addr"`
+	NATS             nervous.Config `yaml:"nats"`
+	PrometheusURL    string         `yaml:"prometheus_url"`
+	QdrantURL        string         `yaml:"qdrant_url"`
+	QdrantCollection string         `yaml:"qdrant_collection"`
+	OpikUIURL        string         `yaml:"opik_ui_url"`
+	GrafanaURL       string         `yaml:"grafana_url"`
+	// Brokers (server names, such as celld-node1) and Hypervisors stay in the topology while they are away.
+	Brokers     []string `yaml:"brokers"`
+	Hypervisors []string `yaml:"hypervisors"`
+	Version     string   `yaml:"version"`
+	Commit      string   `yaml:"commit"`
+}
+
+// ApplyEnv overrides Config fields from CELLDASH_* environment variables when set.
+func (c *Config) ApplyEnv() {
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_LISTEN")); v != "" {
+		c.ListenAddr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_NATS_URL")); v != "" {
+		c.NATS.URL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_NATS_CERT")); v != "" {
+		c.NATS.CertFile = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_NATS_KEY")); v != "" {
+		c.NATS.KeyFile = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_NATS_CA")); v != "" {
+		c.NATS.CAFile = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_PROM_URL")); v != "" {
+		c.PrometheusURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_URL")); v != "" {
+		c.QdrantURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_COLLECTION")); v != "" {
+		c.QdrantCollection = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_OPIK_UI_URL")); v != "" {
+		c.OpikUIURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_GRAFANA_URL")); v != "" {
+		c.GrafanaURL = v
+	}
+	if v := splitList(os.Getenv("CELLDASH_BROKERS")); len(v) > 0 {
+		c.Brokers = v
+	}
+	if v := splitList(os.Getenv("CELLDASH_HYPERVISORS")); len(v) > 0 {
+		c.Hypervisors = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_VERSION")); v != "" {
+		c.Version = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_COMMIT")); v != "" {
+		c.Commit = v
+	}
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// ApplyDefaults populates safe defaults for any unset fields. A service without a URL is not used.
+func (c *Config) ApplyDefaults() {
+	if c.ListenAddr == "" {
+		c.ListenAddr = ":8090"
+	}
+	if c.NATS.Name == "" {
+		c.NATS.Name = "celldash"
+	}
+	c.PrometheusURL = strings.TrimRight(c.PrometheusURL, "/")
+	c.QdrantURL = strings.TrimRight(c.QdrantURL, "/")
+	if c.QdrantCollection == "" {
+		c.QdrantCollection = "celld_antibodies"
+	}
+	c.OpikUIURL = strings.TrimRight(c.OpikUIURL, "/")
+	if c.Version == "" {
+		c.Version = "dev"
+	}
+}

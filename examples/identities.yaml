@@ -1,0 +1,17 @@
+# Who may do what in the mesh. `celld acl -c identities.yaml > accounts.conf` turns this into the accounts of all
+# brokers. Each entry needs a certificate with the single DNS name <role>.<host>.<domain>.
+# To revoke one: remove it, render again, copy to every broker, and send the brokers SIGHUP.
+domain: celld.example.com
+brokers: [node1.example.com, node2.example.com, node3.example.com] # DNS names in the broker certificates
+identities:
+  - {role: cell, host: node1, hypervisor: hv1} # hypervisor: whose Warden may answer this cell
+  - {role: executor, host: node1}
+  - {role: cell, host: node2} # hardware: no Warden, so no snapshots
+  - {role: executor, host: node2}
+  - {role: warden, host: hv1}
+  - {role: reviewer, host: hv2} # on another hypervisor than the cells whose changes it reviews
+  - {role: steward, host: mgmt1}
+  - {role: ambassador, host: ambassador}
+  - {role: operator, host: mgmt1}
+  - {role: dashboard, host: celldash}
+  - {role: perimeter, host: firewall}

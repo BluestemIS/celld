@@ -1,0 +1,10 @@
+# For the commands of the operator: celld status | pause | unpause | control | watch
+host: mgmt1
+nats:
+  url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
+  cert_file: /etc/celld/tls/operator.crt
+  key_file: /etc/celld/tls/operator.key
+  ca_file: /etc/celld/tls/ca.crt
+  control:
+    keys_file: /etc/celld/control_keys.yaml
+    seen_file: /var/lib/celld/operator/control.json

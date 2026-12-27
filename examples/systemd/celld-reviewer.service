@@ -1,0 +1,41 @@
+[Unit]
+Description=celld reviewer
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/celld reviewer -c /etc/celld/reviewer.yaml
+User=celld-review
+Group=celld-review
+Restart=always
+RestartSec=5
+UMask=0077
+StateDirectory=celld/review
+# 0711: node_exporter can follow a link to the metrics file and can list nothing.
+StateDirectoryMode=0711
+WorkingDirectory=/var/lib/celld/review
+EnvironmentFile=-/etc/celld/celld.env
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

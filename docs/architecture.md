@@ -1,0 +1,73 @@
+# Architecture
+
+## Idea
+
+A central controller that repairs hosts needs root on all of them, and nothing is repaired while it is down. celld turns this around, loosely after cells in an organism: **the decision and the action happen on the host itself.** The mesh only answers these questions: is anybody else working on this, is the cause somewhere else, may anybody act at all?
+
+One exception: a broken guest cannot put itself back to a snapshot, so its hypervisor does that.
+
+## One incident
+
+1. **Notice.** The cell looks at its units every few seconds: systemd state and, if you set one, an HTTP probe.
+2. **Look around.** It sends a symptom and checks for an *inhibition*: a note from another host that it has the same trouble at the root. If a dependency is down, the cell waits.
+3. **Tier 1, restart.** The cell asks the executor for a restart. Then it checks that the unit is well, and stays well.
+4. **Tier 2, diagnose.** If that did not help, a language model may look at redacted copies of the evidence. It answers with a verdict (`RESTART`, `CHANGE`, `NO ACTION`, `NEEDS HUMAN`) and perhaps with a changed copy of a managed file.
+5. **Review.** A change becomes a signed proposal. The Steward checks scope and signature and that the patch applies. A reviewer on *another hypervisor* judges it.
+6. **Apply.** The Steward commits the change to its local Git repository. The host fetches the approved file, and its executor checks the signatures before it writes. If the service does not recover, the cell has the change taken back.
+7. **Tier 3** is what no automation may touch: SSH, firewalls, credentials, celld itself. It always needs a person.
+
+## Before every change
+
+All of these must agree, right before the change and not only when it is planned:
+
+| Check | Refuses if |
+|---|---|
+| Authority | the service is not in `enforce` mode. It is fixed for the life of the process |
+| Pause switch | the host or the mesh is paused, a record is missing, invalid or older than one seen before, or the brokers have no majority |
+| Allow list | the unit or file is not listed, or is on the built-in or configured deny list |
+| Budget | the cooldown or the limit per hour or day is reached, or the file with the count is damaged |
+| Lease | somebody else works on the same host or guest |
+| Journal | the start of the change cannot be recorded on disk and in the mesh |
+
+After a crash the next process finds the unfinished journal entry. It looks at what really happened, records it, and does not repeat the change.
+
+## Pause switch
+
+Two signed records: a *stop* record lists what is paused, a *release* record clears it. The stop key needs no passphrase, because stopping must be easy. The release key does. A release clears only the stops that you were shown. Each host remembers the highest numbers it has seen, so old records from a restored broker cannot release the mesh.
+
+## Snapshots and rollback
+
+A guest asks the Warden of its hypervisor for a snapshot before it changes itself, and reports afterwards that it is well. Only guests in `rollback_allowlist` are ever rolled back, because they lose what they wrote since the snapshot. Do not list databases. Guests that hold a broker are refused.
+
+| Situation at the hypervisor | What the Warden does |
+|---|---|
+| The guest reports that it is well, in time | Waits for its next heartbeat to confirm that, then closes the recovery |
+| No good report until the deadline | Stops the guest, restores the snapshot, starts it, and waits for its heartbeat |
+| Paused, no majority, or a backup is running | Waits, up to `restore_grace_sec` |
+| It crashed during a rollback | Compares the real state with the recovery on disk and goes on from there |
+| Nobody can tell what is right | Freezes the recovery. `celld recovery` shows it, and a person closes it |
+
+## Updates
+
+The cell reads a [package scan](configuration.md#package-scan) and plans. With `self_care.act` it installs the updates in the window, but only if the host is well, no peer of its `group` is down or busy, and nobody has paused the mesh. Afterwards it checks units and apps again. The executor starts `celld-update.service`, a unit that you write, so no caller can choose the command.
+
+A hypervisor goes step by step: `plan`, `packages`, `restart`. It restarts only on its days, only if its guests come back by themselves, and only if the brokers keep their majority without it.
+
+## Security model
+
+**Identities.** Each role on each host has its own certificate, `<role>.<host>.<domain>`, and its own NATS account. Subject permissions in one shared account would not be enough: a client can choose the reply subject and so have the *server* write where the client may not. Replies stay in the account of the caller. `celld acl` renders the accounts; do not write them by hand.
+
+**Messages** that ask for something are signed (Ed25519) for one sender, role, type, subject and time, and are accepted once. The clocks of the hosts may differ by 10 seconds.
+
+**Privileges.** The cell, the AI service, the reviewer, the Steward and the Ambassador need no root. The executor takes typed requests over a Unix socket, checks the caller with the kernel, and runs no shell. The Warden runs as root, because the Incus socket gives that anyway.
+
+**Language models** are treated as hostile input. A session has no credentials, only a token for a local proxy that holds the key of the provider and allows chat completions with one model. It works on copies. Text is redacted before it leaves the host. You can add markers that block a message completely (`redact: {markers: [...]}` in any config). The reviewer gets its facts from its own settings and none of the words of the proposer.
+
+**What celld does not protect against**
+
+- Root on a host can do everything that this host may do. Root on a broker can hide messages from others.
+- Somebody with the stop key can stop the mesh. That is on purpose.
+- Root on the machine where you type the release passphrase can record it.
+- The redaction knows patterns. It cannot find every secret. If logs must not leave your site, use only a local model.
+- Two reviewers on one physical machine are not independent. The `hypervisor` in `trusted_keys.yaml` must be the truth.
+- The dashboard has no login. It is read-only, but it shows host names and incidents.

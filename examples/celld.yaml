@@ -1,0 +1,69 @@
+# celld serve -c /etc/celld/celld.yaml    The cell of one host. It has no privileges: the executor acts for it.
+authority: {mode: observe} # disabled | observe | shadow | enforce. Start with observe
+host: node1
+hypervisor: hv1 # leave out on hardware
+nats:
+  url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
+  cert_file: /etc/celld/tls/cell.crt
+  key_file: /etc/celld/tls/cell.key
+  ca_file: /etc/celld/tls/ca.crt
+  control:
+    keys_file: /etc/celld/control_keys.yaml
+    seen_file: /var/lib/celld/cell/control.json
+executor_socket: /run/celld/exec.sock
+budget_file: /var/lib/celld/cell/budgets.json
+metrics_file: /var/lib/celld/cell/celld.prom # for the textfile collector of node_exporter
+poll_interval_sec: 10
+cooldown_sec: 60
+max_per_hour: 4
+units:
+  - name: demo-db.service
+    probe_url: http://127.0.0.1:18123/healthz
+    probe_failures: 3 # so many failed looks in a row before the cell acts
+    provides: ["node1:18123"]
+    evidence: [/var/log/demo/db.log] # an AI session gets a copy of these
+  - name: nginx.service
+    observe: true # report only, also when the cell acts
+    depends_on: ["node2:5432"]
+dependencies:
+  - {name: "node2:5432", probe_url: "http://node2.example.com:8008/health"}
+apps: # what people use on this host. Asked before and after an update, never repaired
+  - {name: shop, url: "https://shop.example.com/"}
+
+# Updates of the host. Without `act` the cell only says what it would do.
+self_care:
+  scan_file: /var/lib/node_exporter/patch_status.prom # docs/configuration.md, "Package scan"
+  state_file: /var/lib/celld/cell/care.json
+  window_start: "02:00"
+  window_end: "04:00"
+  group: [node1, node2] # hosts that must not be down together
+  act: false
+  restart: false
+  snapshot: false
+
+# Repair sessions with a language model. The `celld ai` service runs them.
+brain:
+  enabled: false
+  socket: /run/celld-ai/session.sock
+  max_per_day: 10
+
+# Reviewed changes of configuration files.
+gitops:
+  enabled: false
+  auto_propose: false
+  pull_enabled: false
+  pull_interval_sec: 60
+  gate_host: mgmt1 # the host of the Steward
+  key_file: /etc/celld/keys/ed25519.key
+  trusted_keys_file: /etc/celld/trusted_keys.yaml
+  seen_file: /var/lib/celld/cell/seen-converge.log
+  managed_files:
+    - {repo_path: hosts/node1/db.conf, local_path: /etc/demo/db.conf}
+
+# Memory of earlier incidents, in Qdrant.
+memory:
+  enabled: false
+  qdrant_url: http://127.0.0.1:6333
+  collection: celld_antibodies
+  embed_url: http://127.0.0.1:11434/v1/embeddings
+  embed_model: nomic-embed-text

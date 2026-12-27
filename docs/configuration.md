@@ -1,0 +1,126 @@
+# Configuration
+
+[`examples/`](../examples/) has a file for every role, and a test keeps them in step with the code. This page explains what the examples do not.
+
+## Authority
+
+Every service has `authority: {mode: ...}`. It is read once, at the start.
+
+| Mode | |
+|---|---|
+| `disabled` | The service does nothing |
+| `observe` | Watches and reports. The default |
+| `shadow` | Also logs what it would have done |
+| `enforce` | Acts |
+
+A cell that enforces without an executor that enforces changes nothing, and the other way round.
+
+## Protected units and files
+
+The executor always refuses:
+
+- units that start with `celld`, `sshd`, `ssh.`, `firewalld`, `nftables`, `iptables`, `systemd-`, `incus` or `step-ca`
+- files of celld, SSH, PAM, sudo, accounts, `/etc/pf.conf`, `/etc/rc.conf`, everything in `/root`, `.ssh` and `.ansible`, and Ansible vault files
+
+Add your own with `deny_units` (prefixes) and `deny_paths` (absolute paths) in `execd.yaml`: other watchdogs, backup agents, whatever must never be restarted by a program. They win over `allow_units` and `allow_files`.
+
+## Package scan
+
+`self_care.scan_file` is a file in the Prometheus text format. celld does not write it: run a job of your own, for example every hour and after each update. An incomplete file counts as "unknown" and never as "nothing to do".
+
+| Metric | Value |
+|---|---|
+| `patch_scan_timestamp_seconds` | when the scan ran. Required |
+| `patch_scan_success` | 1 if the list is complete |
+| `patch_collector_success{collector="metadata"}` | 0 if the repositories could not be asked |
+| `patch_updates_pending` | number of updates, held ones included. Required |
+| `patch_updates_held` | of these, excluded on purpose. Required |
+| `patch_package_update_available{package,current,available,security,held}` | one line per update. The number of lines must match the two counts |
+| `patch_reboot_required` | 1 if the host needs a restart |
+| `patch_boot_time_seconds` | when the host started |
+| `patch_last_package_change_timestamp_seconds` | when a package last changed |
+| `patch_scan_info{role="container"}` | 1, in a container |
+
+## Hypervisors
+
+`own_update` in `warden.yaml` lets a hypervisor care for itself. It also needs an executor on the hypervisor with `self_update.hypervisor`, and `self_care` with a `group` of at least two hypervisors.
+
+```yaml
+# warden.yaml
+self_care:
+  scan_file: /var/lib/node_exporter/patch_status.prom
+  state_file: /var/lib/celld/care.json
+  window_start: "05:00"
+  window_end: "06:00"
+  group: [hv1, hv2]
+  restart_days: [sunday]
+own_update:
+  mode: plan # then packages, then restart
+  executor_socket: /run/celld/exec.sock
+  list_file: /var/lib/celld/restart-guests.json
+```
+
+The executor of the hypervisor asks everything again before it restarts the host:
+
+```yaml
+# execd.yaml on the hypervisor
+self_update:
+  window_start: "05:00"
+  window_end: "06:00"
+  restart: true
+  scan_file: /var/lib/node_exporter/patch_status.prom
+  group: [hv1, hv2]
+  restart_days: [sunday]
+  hypervisor:
+    list_file: /var/lib/celld/restart-guests.json
+    recovery_dir: /var/lib/celld/fence
+    replica_prefix: backup-
+```
+
+If a job copies the guests, name its unit as `backup_unit`, both in `warden.yaml` and in `self_update.hypervisor`. Nothing is snapshotted, rolled back or restarted while it runs. A unit that is named and does not exist stops the updates.
+
+Hypervisors must be Debian (`dpkg`) with ZFS storage.
+
+## Models
+
+`ai.yaml` and `reviewer.yaml` take any server with the OpenAI chat completions API. The local one is asked first. The fallback needs `OPENROUTER_API_KEY` in the environment of the service. In `reviewer.yaml` the local server is called `fallback_base_url` and the cloud model `primary_model`, although the local one goes first.
+
+`harness: celld` runs a session in celld itself. `harness: pi` starts the Pi coding agent, with an extension that asks `celld guard` before each tool call.
+
+## Guard for other agents
+
+`celld guard` is a pre-tool hook for AI agents outside of celld. It reads `{"tool_name", "tool_input", "cwd"}` and prints `{"decision": "block", "reason": ...}` if it refuses.
+
+```bash
+celld guard --repo /srv/infra --protect hosts/edge/ --protect site.yml
+```
+
+`--repo` is required, and writes outside of it (and `/tmp`) are refused. Built in are only `.git`, CI workflows and Ansible vault files. **Name the critical paths of your repository with `--protect`**, such as those for SSH, DNS and the firewall. The Steward has `protected_paths` for the same purpose. `--mode chat` refuses all writes. The guard is a safety net and no sandbox.
+
+## Dashboard
+
+Settings come from a file (`-c`) or from the environment: `CELLDASH_LISTEN`, `CELLDASH_NATS_URL`, `_NATS_CERT`, `_NATS_KEY`, `_NATS_CA`, `CELLDASH_PROM_URL`, `CELLDASH_QDRANT_URL`, `CELLDASH_QDRANT_COLLECTION`, `CELLDASH_OPIK_UI_URL`, `CELLDASH_GRAFANA_URL`, `CELLDASH_BROKERS`, `CELLDASH_HYPERVISORS`. A service without a URL is left out. The [Dockerfile](../Dockerfile) builds an image that runs it.
+
+## Firewall sensor
+
+`pfctl` needs root even for reading. To run the sensor as another user, let root write its output every minute:
+
+```sh
+#!/bin/sh
+set -eu
+umask 077
+file=/var/run/celld-pf-status
+new=$(mktemp "$file.XXXXXX")
+trap 'rm -f "$new"' EXIT
+/sbin/pfctl -s info 2>/dev/null | /usr/bin/grep -E '^Status:|current entries' > "$new"
+chown root:_celld "$new"
+chmod 0640 "$new"
+mv -f "$new" "$file"
+```
+
+The sensor reports "unknown" once the file is three minutes old.
+
+## Optional services
+
+- `opik: {url, project, ca_file}` sends traces of incidents to [Opik](https://github.com/comet-ml/opik).
+- `memory` keeps what helped in earlier incidents in [Qdrant](https://qdrant.tech). It only gives hints to a session and never permits anything.

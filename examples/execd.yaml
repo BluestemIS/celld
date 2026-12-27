@@ -1,0 +1,35 @@
+# celld execd -c /etc/celld/execd.yaml    The only service that restarts units and writes files. Runs as root.
+authority: {mode: observe}
+host: node1
+hypervisor: hv1
+socket_path: /run/celld/exec.sock
+allowed_uids: [990] # the user of the cell: id -u celld
+nats:
+  url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
+  cert_file: /etc/celld/tls/executor.crt
+  key_file: /etc/celld/tls/executor.key
+  ca_file: /etc/celld/tls/ca.crt
+  control:
+    keys_file: /etc/celld/control_keys.yaml
+    seen_file: /var/lib/celld/exec/control.json
+budget_file: /var/lib/celld/exec/budgets.json
+fence_dir: /var/lib/celld/exec/fence
+metrics_file: /var/lib/celld/exec/celld_execd.prom
+trusted_keys_file: /etc/celld/trusted_keys.yaml
+require_peer_approval: true # a file needs the signatures of the Steward and of the reviewer
+cooldown_sec: 60
+max_per_hour: 4
+allow_units:
+  - {name: demo-db.service}
+allow_files:
+  - {local_path: /etc/demo/db.conf, repo_path: hosts/node1/db.conf, mode: "0640", restart_unit: demo-db.service}
+# On top of the built-in list (celld, sshd, firewalls, Incus, ...). They win over allow_units and allow_files.
+deny_units: [backup-agent]
+deny_paths: [/etc/backup-agent/]
+# Needed for self_care.act of the cell. It starts celld-update.service and nothing else.
+# self_update:
+#   window_start: "02:00"
+#   window_end: "04:00"
+#   restart: true
+#   scan_file: /var/lib/node_exporter/patch_status.prom
+#   group: [node1, node2]
