@@ -16,7 +16,7 @@ const (
 	Checking   = "checking"   // installed, the check of the host is still open
 	Restarting = "restarting" // the check went well, the host restarts. Then it is checked again
 	OK         = "ok"         // the host is healthy and a new scan shows that the packages are there
-	Failed     = "failed"     // the update itself failed, or it installed nothing
+	Failed     = "failed"     // the update itself failed, or left packages out
 	Unhealthy  = "unhealthy"  // the services of the host did not come back
 )
 
@@ -26,14 +26,16 @@ const (
 	restartWait = 6 * time.Minute  // the executor gives up after 5
 	undoRoom    = 20 * time.Minute // for a restart and the check after it, before the Warden goes back to the snapshot
 	owedFor     = 90 * time.Minute // then the Warden has decided without this host
+	// The unit of the installer starts a new scan when the installer has ended (and stops one that runs). That comes before the
+	// answer of the executor, and the time in a scan has whole seconds.
+	scanLead = 10 * time.Second
 
 	// In looks, one a minute.
 	againAfter = 10 // after a refusal, for example because somebody else works on the host
 	checkTime  = 30 // for the services and a new scan
 	undoTime   = 10 // instead, if there is a snapshot to go back to
 	steady     = 3  // in a row, in which everything is well
-
-	maxLost = 3 // requests without an answer that are open at the same time. Each is given up after owedFor
+	maxLost    = 3  // requests without an answer that are open at the same time. Each is given up after owedFor
 )
 
 // UndoAfter is when the Warden goes back to the snapshot if it hears nothing. The executor waits 45 minutes at most for
@@ -61,6 +63,9 @@ type Attempt struct {
 	Planned []Package `json:"planned,omitempty"`
 	Well    int       `json:"well,omitempty"`
 	Unknown bool      `json:"unknown,omitempty"` // nobody saw the end of the installation, so only the scan can tell
+	Clean   bool      `json:"clean,omitempty"`   // the installer has reported success
+	Settled bool      `json:"settled,omitempty"` // it went wrong, and a person has put it right. The group need not wait
+	Left    int       `json:"left,omitempty"`    // packages that it left out nevertheless, for example because of a lock. All else is well
 
 	Failed    []string  `json:"failed,omitempty"`   // units that had failed before
 	Wanted    time.Time `json:"wanted,omitzero"`    // since when a restart is due
@@ -179,7 +184,7 @@ func (k *Keeper) End(host string, end End, err error, now time.Time) {
 		k.tell(host, "selfcare_update", "refused", err.Error())
 	} else {
 		u.Ended, u.Result = now, Checking
-		u.Unknown = end == NoAnswer
+		u.Unknown, u.Clean = end == NoAnswer, end == Installed
 		if len(u.Planned) == 0 {
 			u.Result, u.Wanted = Restarting, now
 		}
@@ -204,7 +209,11 @@ func (k *Keeper) check(sit Situation, now time.Time) {
 	if u.Restarted.After(since) {
 		since = u.Restarted
 	}
-	fresh := err == nil && s.OK && s.At.After(since)
+	began := since
+	if since.Equal(u.Ended) {
+		began = since.Add(-scanLead)
+	}
+	fresh := err == nil && s.OK && s.At.After(since) && s.after(began)
 	k.sees(s, err)
 	ill := sit.Holds
 	sick := sit.Sick
@@ -230,18 +239,15 @@ func (k *Keeper) check(sit Situation, now time.Time) {
 		from = u.Seen
 	}
 	late := now.Sub(from) > k.cfg.looks(limit)
+	if late && !fresh && u.Restarted.IsZero() && err == nil && s.OK && s.At.After(since) && len(s.left(u.Planned)) == 0 {
+		fresh = true // it had begun before the end, and no other came. But only what is installed is no longer pending
+	}
 	if !late && (u.Well < steady || !fresh) {
 		return
 	}
 	var left []string
 	if fresh {
-		for _, p := range u.Planned {
-			for _, now := range s.Updates {
-				if now.Name == p.Name && now.From == p.From {
-					left = append(left, p.Name)
-				}
-			}
-		}
+		left = s.left(u.Planned)
 	}
 	if u.Unknown && len(left) > 0 && !late {
 		return // it may still be at work
@@ -265,26 +271,35 @@ func (k *Keeper) check(sit Situation, now time.Time) {
 		result = Failed
 	}
 	if fresh && len(u.Planned) > 0 && (u.Restarted.IsZero() || len(left) > 0) {
-		said = append(said, fmt.Sprintf("%d of %d installed", len(u.Planned)-len(left), len(u.Planned)))
+		n := fmt.Sprintf("%d of %d installed", len(u.Planned)-len(left), len(u.Planned))
 		if len(left) > 0 {
-			said = append(said, "not installed: "+names(left))
+			n += "; not installed: " + names(left)
+		}
+		if !strings.Contains(u.Detail, n) { // from before the restart
+			said = append(said, n)
 		}
 	}
-	// Half an update is no state to stay in. One that installed nothing has changed nothing.
-	good := result == OK || result == Failed && fresh && len(left) == len(u.Planned)
+	// What an installer leaves out although it reports success does not fit or is locked, and the rest is whole. After an
+	// error, or if nobody knows, half an update is no state to stay in. One that installed nothing has changed nothing.
+	u.Left = 0
+	if result == Failed && fresh && u.Clean {
+		u.Left = len(left)
+	}
+	done := result == OK || u.Left > 0
+	good := done || result == Failed && fresh && len(left) == len(u.Planned)
 	if !u.Restarted.IsZero() {
 		said = append(said, "the host has restarted")
 		if good && s.Reboot {
 			// It would restart every night, so it stops that. Going back to the snapshot would not help.
-			k.st.InVain = true
+			k.st.InVain, u.Left = true, 0
 			result, said = Failed, append(said, "but the scan still asks for a restart")
 		}
 	} else if fresh && s.Reboot {
-		if result == OK && k.cfg.restarts() && k.st.InVain {
+		if done && k.cfg.restarts() && k.st.InVain {
 			said = append(said, "the last restart did not help")
-		} else if result == OK && k.cfg.restarts() && !k.cfg.restartDay(now) {
+		} else if done && k.cfg.restarts() && !k.cfg.restartDay(now) {
 			said = append(said, k.cfg.otherDay())
-		} else if result == OK && k.cfg.restarts() {
+		} else if done && k.cfg.restarts() {
 			if k.timeToRestart(u, now) {
 				u.Result, u.Detail, u.Wanted = Restarting, strings.Join(said, "; "), now
 				k.tell(sit.Host, "selfcare_update", Restarting, u.Detail)
@@ -309,8 +324,12 @@ func (k *Keeper) finish(host, result string, good bool, said []string, now time.
 		}
 		k.owe(Owed{Request: u.Request, Healthy: good, Detail: strings.Join(said, "; "), Until: now.Add(owedFor)})
 	}
+	if !good {
+		u.Left = 0
+	}
 	u.Result, u.Detail = result, strings.Join(said, "; ")
 	k.remember(u, now)
+	k.noteWrong(u, good, now)
 	k.tell(host, "selfcare_update", u.Result, u.Detail)
 	k.keep()
 }
@@ -353,7 +372,11 @@ func (k *Keeper) awaitRestart(sit Situation, now time.Time) {
 			return
 		}
 		// What is installed works. The maintenance restarts the host later.
-		k.finish(sit.Host, OK, true, u.said("not restarted: "+why, needsRestart), now)
+		result := OK
+		if u.Left > 0 {
+			result = Failed
+		}
+		k.finish(sit.Host, result, true, u.said("not restarted: "+why, needsRestart), now)
 	}
 }
 

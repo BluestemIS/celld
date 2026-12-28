@@ -23,6 +23,7 @@ import (
 	"celld/internal/broker"
 	"celld/internal/control"
 	"celld/internal/control/controltest"
+	"celld/internal/protocol"
 )
 
 // testMesh is one broker with rules that can change.
@@ -251,4 +252,37 @@ func TestControlUsable(t *testing.T) {
 	ro := sw.Host()
 	ro.SeenFile = filepath.Join(dir, "control.json")
 	usable(m.connect(t, ro), false)
+}
+
+// A heartbeat that cannot be read must not look like a host that does not exist. The others are listed all the same.
+func TestUnreadableHeartbeatIsAnError(t *testing.T) {
+	m := startTestMesh(t)
+	sw := controltest.New(t)
+	c := m.connect(t, sw.Host())
+	sw.Start(t, c)
+	for _, h := range []string{"node1", "hv1"} {
+		if err := c.PublishHeartbeat(protocol.Heartbeat{Host: h, Healthy: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(want int, says string) {
+		t.Helper()
+		l, err := c.ListHeartbeats()
+		if len(l) != want || (err == nil) != (says == "") || err != nil && !strings.Contains(err.Error(), says) {
+			t.Errorf("%d heartbeats, %v; want %d, %q", len(l), err, want, says)
+		}
+	}
+	list(2, "")
+	if _, err := c.state.Put(protocol.KeyHeartbeat("hv1"), []byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	list(1, "decode hb.hv1")
+	if _, err := c.state.Put(protocol.KeyHeartbeat("hv1"), []byte(`{"host":"node1"}`)); err != nil {
+		t.Fatal(err)
+	}
+	list(1, "hb.hv1")
+	if err := c.state.Delete(protocol.KeyHeartbeat("hv1")); err != nil {
+		t.Fatal(err)
+	}
+	list(1, "") // a host that was taken out
 }

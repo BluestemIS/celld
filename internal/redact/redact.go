@@ -20,7 +20,11 @@ import (
 	"unicode/utf8"
 )
 
-const secretNames = `password|passwd|passphrase|secret|token|vault_pass|api[_-]?key|access[_-]?key|secret[_-]?key|private[_-]?key`
+// Names of secrets, whatever stands before them. For pass, pwd and tokens see nameHoldsSecret.
+const (
+	secretNames = `passwords?|passwd|passphrases?|secrets?|token|vault_pass|(?:api|access|secret|private|encryption|signing|master)[_-]?keys?|secret[_-]?key[_-]?base|session[_-]?id|(?:php|j)sessi(?:d|onid)|connect\.sid`
+	looseNames  = `pass|pwd|tokens`
+)
 
 var (
 	// A text can be cut off before the end of a key.
@@ -30,12 +34,23 @@ var (
 	authHdrRe  = regexp.MustCompile(`(?i)(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token)\s+)[^\s"']+`)
 	bearerRe   = regexp.MustCompile(`(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{16,}`)
 	jwtRe      = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+)?`)
-	apiTokenRe = regexp.MustCompile(`\b(?:sk-or-v1-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,}|or-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|tk_[a-z0-9]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,})`)
-	urlCredRe  = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]*:)[^@\s/]+(@)`)
-	flagRe     = regexp.MustCompile(`(?i)(--?[a-z0-9_-]*(?:` + secretNames + `)[ \t]+)[^\s\[-]\S{3,}`)
+	// The middle or the end of a key whose first line was cut off: lines that end in a long piece of base64. See maskKeyBody.
+	keyBodyRe  = regexp.MustCompile(`(?m)(?:^(?:[+-]|.*[ \t])?[A-Za-z0-9+/]{60,76}={0,2}\r?(?:\n|$)){2,}(?:^(?:[+-]|.*[ \t])?[A-Za-z0-9+/]{16,76}={0,2}\r?(?:\n|$))?(?:^.*-----END [A-Z0-9 ]*-----)?`)
+	keyTailRe  = regexp.MustCompile(`(?m)(?:^(?:[+-]|.*[ \t])?[A-Za-z0-9+/]{16,76}={0,2}\r?\n)+^.*-----END [A-Z0-9 ]*PRIVATE KEY-----`)
+	vaultBody  = regexp.MustCompile(`(?m)(?:^[+ \t-]*[0-9a-f]{80}\r?\n?){2,}(?:^[+ \t-]*[0-9a-f]+\r?$)?`)
+	cookieRe   = regexp.MustCompile(`(?i)\b((?:set-)?cookie\\*["']?\s*[:=]\s*\\*["']?)[^\s=;,"'\\]+=[^\r\n"'\\]+`)
+	queryRe    = regexp.MustCompile(`(?i)([?&](?:auth|authkey|apikey|key|sig|signature|session|sid|hmac|x-amz-(?:signature|credential|security-token))=)[^\s&#"'<>\\]{8,}`)
+	hookRe     = regexp.MustCompile(`(?i)(https?://(?:hooks\.slack\.com/[a-z]+/|(?:[a-z]+\.)?discord(?:app)?\.com/api/(?:v\d+/)?webhooks/|[a-z0-9.-]*webhook\.office\.com/|api\.telegram\.org/(?:file/)?bot))[^\s"'<>?\\]+`)
+	apiTokenRe = regexp.MustCompile(`\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}\b|(?:glpat|glrt|gldt|glptt|gloas|glcbt|glsoat|glft)-[A-Za-z0-9_.-]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|github_pat_[A-Za-z0-9_]{20,}|sk-or-v1-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,}|or-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|tk_[a-z0-9]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,})`)
+	urlCredRe  = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:"'<>]*:)([^\s"'<>]+|[^@\s/]+)(@)`) // the password can hold / and @
+	urlPortRe  = regexp.MustCompile(`^\d{1,5}[/?#]`)
+	pathRe     = regexp.MustCompile(`^/(?:etc|var|usr|opt|home|root|srv|run|tmp|mnt|proc|dev|nix)(?:/|$)`)
+	flagRe     = regexp.MustCompile(`(?i)(--?(?:[a-z0-9_-]*(?:` + secretNames + `)|(?:[a-z0-9_-]*[_-])?pass)[ \t]+)[^\s\[-]\S{3,}`)
 	// name, separator, value. The name can have a prefix (DB_PASSWORD) and quotes (JSON, also inside a string).
-	kvSecretRe = regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:` + secretNames + `))(\\*["']?[ \t]*[:=][ \t]*\\*)("(?:\\.|[^"\\\n])*"?|'[^'\n]*'?|[^"'\s,;}{\[]+)`)
-	secretKey  = regexp.MustCompile(`(?i)(?:^|[_.-])(?:` + secretNames + `)$`)
+	kvSecretRe = regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:` + secretNames + `|` + looseNames + `))(\\*["']?[ \t]*[:=][ \t]*\\*)("(?:\\.|[^"\\\n])*"?|'[^'\n]*'?|[^"'\s,;}{\[]+)`)
+	nameHint   = regexp.MustCompile(`(?i)pass|pwd|secret|token|key|sess|connect\.sid`) // is in every name of kvSecretRe
+	lineRe     = regexp.MustCompile(`[^\n]+`)
+	secretKey  = regexp.MustCompile(`(?i)(?:^|[_.-])(?:` + secretNames + `|` + looseNames + `)$`)
 
 	knownDestinations = map[string]bool{
 		"llm":      true,
@@ -206,7 +221,7 @@ func (s *Scrubber) walk(v any) (any, bool) {
 		out := make(map[string]any, len(x))
 		for k, val := range x {
 			var c bool
-			if text, ok := val.(string); ok && secretKey.MatchString(k) && isSecretValue(text) {
+			if text, ok := val.(string); ok && secretKey.MatchString(k) && nameHoldsSecret(k, ":", text) && isSecretValue(text) {
 				val, c = "[REDACTED:SECRET]", true
 			} else {
 				val, c = s.walk(val)
@@ -253,27 +268,95 @@ func (s *Scrubber) incBlock(dest, reason string) {
 func scrubPatterns(in string) string {
 	out := pemBlockRe.ReplaceAllString(in, "[REDACTED:PRIVATE_KEY]")
 	out = vaultRe.ReplaceAllString(out, "[REDACTED:ANSIBLE_VAULT]")
+	out = keyTailRe.ReplaceAllString(out, "[REDACTED:PRIVATE_KEY]")
+	out = keyBodyRe.ReplaceAllStringFunc(out, maskKeyBody)
+	out = vaultBody.ReplaceAllString(out, "[REDACTED:ANSIBLE_VAULT]\n")
 	out = ageKeyRe.ReplaceAllString(out, "[REDACTED:AGE_KEY]")
 	out = authHdrRe.ReplaceAllString(out, "${1}[REDACTED:TOKEN]")
 	out = bearerRe.ReplaceAllString(out, "${1}[REDACTED:TOKEN]")
 	out = jwtRe.ReplaceAllString(out, "[REDACTED:TOKEN]")
+	out = hookRe.ReplaceAllString(out, "${1}[REDACTED:WEBHOOK]")
+	out = cookieRe.ReplaceAllString(out, "${1}[REDACTED:COOKIE]")
+	out = queryRe.ReplaceAllString(out, "${1}[REDACTED:TOKEN]")
 	out = apiTokenRe.ReplaceAllString(out, "[REDACTED:API_KEY]")
-	out = urlCredRe.ReplaceAllString(out, "${1}[REDACTED:URL_SECRET]${2}")
+	out = maskURLs(out)
 	out = flagRe.ReplaceAllString(out, "${1}[REDACTED:SECRET]")
-	return kvSecretRe.ReplaceAllStringFunc(out, func(m string) string {
-		p := kvSecretRe.FindStringSubmatch(m)
-		value, open, end := p[3], "", ""
-		if q := value[:1]; q == `"` || q == "'" {
-			open, value = q, value[1:]
-			if strings.HasSuffix(value, q) {
-				end, value = q, value[:len(value)-1]
-			}
+	return lineRe.ReplaceAllStringFunc(out, func(line string) string {
+		if !nameHint.MatchString(line) { // much faster than kvSecretRe
+			return line
 		}
-		if !isSecretValue(value) {
-			return m
-		}
-		return p[1] + p[2] + open + "[REDACTED:SECRET]" + end
+		return kvSecretRe.ReplaceAllStringFunc(line, maskValue)
 	})
+}
+
+func maskValue(m string) string {
+	p := kvSecretRe.FindStringSubmatch(m)
+	value, open, end := p[3], "", ""
+	if q := value[:1]; q == `"` || q == "'" {
+		open, value = q, value[1:]
+		if strings.HasSuffix(value, q) {
+			end, value = q, value[:len(value)-1]
+		}
+	}
+	if !nameHoldsSecret(p[1], p[2], value) || !isSecretValue(value) {
+		return m
+	}
+	return p[1] + p[2] + open + "[REDACTED:SECRET]" + end
+}
+
+// maskURLs takes the longest password, up to the last @ of the word. What looks like one can also be a port with a path that
+// has an @, http://host:8080/user@example, and then a URL can still come after it.
+func maskURLs(s string) string {
+	return urlCredRe.ReplaceAllStringFunc(s, func(m string) string {
+		p := urlCredRe.FindStringSubmatch(m)
+		if urlPortRe.MatchString(p[2]) {
+			return p[1] + maskURLs(p[2]+p[3])
+		}
+		return p[1] + "[REDACTED:URL_SECRET]" + p[3]
+	})
+}
+
+// maskKeyBody leaves alone what is long but no key: base64 has letters of both cases and digits, a digest has not.
+func maskKeyBody(m string) string {
+	var upper, lower, digit bool
+	for _, l := range strings.Fields(m) {
+		if len(l) < 60 {
+			continue
+		}
+		upper = upper || strings.ContainsAny(l, "GHIJKLMNOPQRSTUVWXYZ")
+		lower = lower || strings.ContainsAny(l, "ghijklmnopqrstuvwxyz")
+		digit = digit || strings.ContainsAny(l, "0123456789")
+	}
+	if !upper || !lower || !digit {
+		return m
+	}
+	end := ""
+	if strings.HasSuffix(m, "\n") {
+		end = "\n"
+	}
+	return "[REDACTED:PRIVATE_KEY]" + end
+}
+
+// nameHoldsSecret tells whether name = value can be a secret at all. sep has the = or : and what is around it.
+func nameHoldsSecret(name, sep, value string) bool {
+	if pathRe.MatchString(value) {
+		return false // private_key: /etc/ssl/x.key
+	}
+	name = strings.ToLower(name)
+	switch {
+	case strings.HasSuffix(name, "vault_pass"):
+		return true
+	case strings.HasSuffix(name, "pass"): // not bypass, and not "pass: 1200 tests"
+		before := strings.TrimSuffix(name, "pass")
+		return before == "" && strings.Contains(sep, "=") || before != "" && strings.ContainsRune("_.-", rune(before[len(before)-1]))
+	case name == "pwd" || name == "oldpwd":
+		return !strings.HasPrefix(value, "/")
+	case strings.HasSuffix(name, "tokens"): // mostly a number, max_tokens=4096
+		return strings.Trim(value, "0123456789.") != ""
+	case strings.HasSuffix(name, "keys"), strings.HasSuffix(name, "secrets"): // how many
+		return len(value) > 6 || strings.Trim(value, "0123456789") != ""
+	}
+	return true
 }
 
 // isSecretValue leaves out what stands after a secret name but is none: empty words, references and masks.

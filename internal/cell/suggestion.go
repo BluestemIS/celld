@@ -20,6 +20,7 @@ import (
 	"celld/internal/memory"
 	"celld/internal/opik"
 	"celld/internal/protocol"
+	"celld/internal/redact"
 	"celld/internal/sensor"
 	"github.com/nats-io/nats.go"
 )
@@ -42,6 +43,8 @@ type suggestion struct {
 	undoAt               time.Time
 	undos                int
 }
+
+const maxMasked = 1 << 20 // of an evidence file, from its end. It takes about a second
 
 const quickRefusals = 3 // after that many, the pause is as long as without an answer
 
@@ -302,7 +305,9 @@ func (c *Cell) incident(ctx context.Context, u UnitConfig, incID, detail string)
 			log.Printf("celld: evidence of %s: %v", u.Name, err)
 			continue
 		}
-		inc.Evidence = append(inc.Evidence, brain.File{Path: path, Content: sensor.Tail(data)})
+		// Masked before it is cut, because a cut can hide what a secret is. A key is shorter than what is looked at here.
+		data = data[max(0, len(data)-maxMasked):]
+		inc.Evidence = append(inc.Evidence, brain.File{Path: path, Content: sensor.Tail([]byte(redact.Default.Text("llm", string(data))))})
 	}
 	sort.Slice(inc.Evidence, func(i, j int) bool { return inc.Evidence[i].Path < inc.Evidence[j].Path })
 	if c.mayPropose(u.Name) {
@@ -347,6 +352,10 @@ func (c *Cell) propose(ctx context.Context, u UnitConfig, incID, detail string, 
 				return err
 			}
 			p.Files, p.Diff = append(p.Files, mf.RepoPath), p.Diff+diff
+			if p.BaseSHA256 == nil {
+				p.BaseSHA256 = map[string]string{}
+			}
+			p.BaseSHA256[mf.RepoPath] = gitops.ContentHash(string(now))
 		}
 		if p.Diff == "" {
 			return fmt.Errorf("the files have the suggested content already")

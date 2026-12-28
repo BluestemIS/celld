@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -38,10 +39,17 @@ func (n *nightly) start() {
 
 func (n *nightly) scan(at time.Time, updates ...string) {
 	n.t.Helper()
-	if err := os.WriteFile(n.cfg.ScanFile, []byte(host{at: at, boot: evening, change: evening, updates: updates}.text()), 0o600); err != nil {
+	n.write(host{at: at, boot: evening, change: evening, updates: updates})
+}
+
+func (n *nightly) write(h host) {
+	n.t.Helper()
+	if err := os.WriteFile(n.cfg.ScanFile, []byte(h.text()), 0o600); err != nil {
 		n.t.Fatal(err)
 	}
 }
+
+func unix(t time.Time) string { return strconv.FormatInt(t.Unix(), 10) }
 
 func (n *nightly) result(want, detail string) {
 	n.t.Helper()

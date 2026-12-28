@@ -14,4 +14,6 @@ trusted_keys_file: /etc/celld/trusted_keys.yaml
 seen_file: /var/lib/celld/steward/seen-steward.log
 metrics_file: /var/lib/celld/steward/celld_steward.prom
 repo_dir: /var/lib/celld/steward/repo # has hosts/<host>/<file>
+max_proposals_per_hour: 10 # of one host
+max_proposals_per_day: 30
 protected_paths: [hosts/edge/] # no proposal may change these

@@ -100,6 +100,7 @@ type state struct {
 	Lost   []Owed   `json:"lost,omitempty"`            // those before it, all for requests without an answer
 	InVain bool     `json:"restart_in_vain,omitempty"` // a scan asked for a restart, and still does after it
 	Bad    *Bad     `json:"bad,omitempty"`             // only on a hypervisor
+	Wrong  *Wrong   `json:"wrong,omitempty"`           // everywhere else
 }
 
 // Packages whose update makes the maintenance restart a host: the list of dnf needs-restarting, and the packages that
@@ -235,10 +236,26 @@ func (c Config) peers(p *Plan, sit Situation, now time.Time, hold func(string, .
 			hold("the update of peer %s went wrong", name)
 		case alsoBad(p.Updates, sit.Peers[n].Machine) != "":
 			hold("peer %s went wrong with %s", name, alsoBad(p.Updates, sit.Peers[n].Machine))
-		case i < me && sit.Peers[n].Care != nil && sit.Peers[n].Care.Decision == Update:
+		case i < me && c.first(sit.Peers[n].Care, now):
 			p.After = append(p.After, name)
 		}
 	}
+}
+
+// first reports whether a peer that is earlier in the group has its turn before the next window of this host ends. What it
+// means to install after that must not cost this host the night.
+func (c Config) first(peer *protocol.Care, now time.Time) bool {
+	if peer == nil || peer.Decision != Update {
+		return false
+	}
+	if peer.WindowStart.IsZero() || peer.WindowEnd.IsZero() {
+		return true // an older release does not say when
+	}
+	_, end := c.window(now)
+	if !now.Before(end) {
+		_, end = c.window(now.Local().AddDate(0, 0, 1))
+	}
+	return now.Before(peer.WindowEnd) && peer.WindowStart.Before(end)
 }
 
 // Compare says what the night did differently from the plan.
@@ -367,6 +384,7 @@ func (k *Keeper) Tick(sit Situation, now time.Time) {
 	k.next = now.Add(k.cfg.looks(1))
 	k.settle(sit.Host)
 	k.check(sit, now)
+	k.mend(sit, now)
 	sit = k.unsettled(sit)
 	start, end := k.cfg.window(now)
 	if !now.Before(start) && now.Before(end) {
@@ -450,10 +468,26 @@ func (k *Keeper) Care() *protocol.Care {
 	}
 	// Until the next plan, which is made after the window.
 	if u := k.st.Update; u != nil && (u.open() || !p.At.After(u.Started)) {
-		if c.Update = u.Result; u.Result == OK {
+		if u.Settled {
+			c.Update = OK // for the others too
+		} else if u.Left > 0 && u.Result == Failed {
+			c.Update, c.Left = OK, u.Left // for the others. The metrics and people hear that it has failed
+		} else {
+			c.Update = u.Result
+		}
+		if c.Update == OK {
 			c.Decision = None // the next in the group may go
 		}
 	}
+	if w := k.st.Wrong; w != nil && c.Update == "" {
+		c.Update = w.Result
+	}
+	// A plan that was made inside a window, by a host without an earlier one, is for this window too.
+	c.WindowStart, c.WindowEnd = k.cfg.window(p.At)
+	if p.At.Before(c.WindowStart) || !p.At.Before(c.WindowEnd) {
+		c.WindowStart, c.WindowEnd = k.cfg.window(p.Start)
+	}
+	c.WindowStart, c.WindowEnd = c.WindowStart.UTC(), c.WindowEnd.UTC()
 	return c
 }
 
@@ -546,6 +580,9 @@ func (k *Keeper) Text() string {
 	}
 	if x := k.st.Bad; x != nil {
 		b.WriteString(x.text())
+	}
+	if w := k.st.Wrong; w != nil {
+		b.WriteString(w.text())
 	}
 	if r := k.st.Review; r != nil {
 		fmt.Fprintf(&b, "Night of %s: planned %d, installed %d, %s\n", r.Night, r.Planned, r.Installed,

@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"celld/internal/authority"
+	"celld/internal/budget"
 )
 
 const orderDiff = "--- a/hosts/node1/db.conf\n+++ b/hosts/node1/db.conf\n@@ -1 +1 @@\n-BROKEN_FLAG=1\n+BROKEN_FLAG=0\n"
@@ -84,8 +86,8 @@ func TestReviewerAsksTheLocalModelFirst(t *testing.T) {
 				key = ""
 			}
 			t.Setenv("OPENROUTER_API_KEY", key)
-			r := &Reviewer{host: "hv1", gate: authority.New("reviewer", authority.Enforce), http: &http.Client{},
-				cfg: ReviewConfig{PrimaryURL: cloud.URL, PrimaryModel: "cloud", FallbackBaseURL: local.URL + "/v1"}}
+			r := &Reviewer{host: "hv1", gate: authority.New("reviewer", authority.Enforce), http: &http.Client{}, cloud: budget.Open(filepath.Join(t.TempDir(), "cloud")),
+				cfg: ReviewConfig{MaxCloudPerDay: 20, PrimaryURL: cloud.URL, PrimaryModel: "cloud", FallbackBaseURL: local.URL + "/v1"}}
 			d, why, model, _, _ := r.evaluate(context.Background(), Proposal{Host: "node1", Diff: orderDiff})
 			if d != c.decision || model != c.model || asked != c.asked {
 				t.Errorf("%s by %s (%s), %d calls of OpenRouter", d, model, why, asked)
@@ -103,8 +105,8 @@ func TestReviewerRealModels(t *testing.T) {
 	bad := strings.Replace(orderDiff, "+1 @@", "+1,3 @@", 1) + "+LISTEN=0.0.0.0\n+AUTH=off\n"
 	for name, url := range map[string]string{"local on": local, "local off": "http://127.0.0.1:9/v1"} {
 		for diff, want := range map[string]string{orderDiff: "APPROVE", bad: "REJECT"} {
-			r := &Reviewer{host: "hv1", gate: authority.New("reviewer", authority.Enforce), http: &http.Client{},
-				cfg: ReviewConfig{PrimaryURL: "https://openrouter.ai/api/v1/chat/completions", PrimaryModel: cloud, FallbackBaseURL: url,
+			r := &Reviewer{host: "hv1", gate: authority.New("reviewer", authority.Enforce), http: &http.Client{}, cloud: budget.Open(filepath.Join(t.TempDir(), "cloud")),
+				cfg: ReviewConfig{MaxCloudPerDay: 20, PrimaryURL: "https://openrouter.ai/api/v1/chat/completions", PrimaryModel: cloud, FallbackBaseURL: url,
 					Files: map[string]string{"hosts/node1/db.conf": "demo-db.service"}}}
 			d, why, model, _, _ := r.evaluate(context.Background(), Proposal{Host: "node1", Diff: diff})
 			t.Logf("%s: %s by %s: %s", name, d, model, why)

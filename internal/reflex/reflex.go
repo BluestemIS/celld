@@ -3,6 +3,7 @@ package reflex
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -24,6 +25,11 @@ type Policy struct {
 	VerifyWait time.Duration
 	Budget     *budget.Ledger // only read here
 }
+
+// ErrNotKnown means that the unit was restarted, and that nobody could read its state afterwards.
+var ErrNotKnown = errors.New("state after the restart not known")
+
+var pollEvery = time.Second // while a unit starts. Changed in tests
 
 // Engine asks for restarts and verifies them.
 type Engine struct {
@@ -54,29 +60,45 @@ func (e *Engine) Allow(unit string) (bool, string) {
 	return true, ""
 }
 
-// RestartAndVerify has unit restarted and verifies it is active (and probe passes if configured).
+// RestartAndVerify has unit restarted and verifies it is active (and probe passes if configured). It looks for the first
+// time after VerifyWait, because a unit can also fail right after its start, and then until start has passed. The lease of
+// the host is free again by then: the executor has it only for the restart.
 // afterRepair is for the one restart that belongs to a repair session. Sessions start when the restarts of the unit are
 // used up, so it has a small limit of its own.
-func (e *Engine) RestartAndVerify(ctx context.Context, unit, incident, probeURL string, afterRepair bool) error {
+func (e *Engine) RestartAndVerify(ctx context.Context, unit, incident, probeURL string, start time.Duration, afterRepair bool) error {
 	if !e.policy.Gate.Allow("restart", unit) {
 		return fmt.Errorf("authority denied restart")
 	}
 	if err := e.hands.Restart(ctx, unit, incident, afterRepair); err != nil {
 		return err
 	}
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(e.policy.VerifyWait):
+	end := time.Now().Add(max(start, e.policy.VerifyWait))
+	for wait := e.policy.VerifyWait; ; wait = pollEvery {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+		over, err := e.verify(ctx, unit, probeURL)
+		if err == nil || over || time.Now().Add(pollEvery).After(end) {
+			return err
+		}
 	}
+}
+
+// verify looks once. over means that waiting does not help.
+func (e *Engine) verify(ctx context.Context, unit, probeURL string) (over bool, err error) {
 	state, err := e.sys.IsActive(ctx, unit)
-	if err != nil || state != "active" {
-		return fmt.Errorf("unit %s state after restart: %s (%v)", unit, state, err)
+	if err != nil || state == sensor.Unknown {
+		return false, fmt.Errorf("unit %s: %w (%v)", unit, ErrNotKnown, err)
+	}
+	if state != "active" { // a unit that systemd starts again by itself is "activating", not "failed"
+		return state == "failed" || state == "inactive", fmt.Errorf("unit %s state after restart: %s", unit, state)
 	}
 	if probeURL != "" {
 		if _, err := sensor.ProbeHTTP(ctx, probeURL, 3*time.Second); err != nil {
-			return fmt.Errorf("probe %s failed after restart: %w", probeURL, err)
+			return false, fmt.Errorf("probe %s failed after restart: %w", probeURL, err)
 		}
 	}
-	return nil
+	return false, nil
 }

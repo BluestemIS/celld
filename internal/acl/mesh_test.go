@@ -436,7 +436,11 @@ func TestThreeBrokerMesh(t *testing.T) {
 				t.Error(name, err)
 			}
 		}
-		eventually(t, "heartbeats listed", func() bool { h, err := amb.ListHeartbeats(); return err == nil && len(h) == 4 })
+		// hv2 and node3 still have what the tests above wrote. The list says so and has all the others.
+		eventually(t, "heartbeats listed", func() bool {
+			h, err := amb.ListHeartbeats()
+			return len(h) == 4 && err != nil && strings.Contains(err.Error(), "hb.hv2 has the heartbeat of") && strings.Contains(err.Error(), "decode hb.node3")
+		})
 		if s, err := amb.ClusterStatus(); err != nil || len(s["replicas"].([]map[string]any)) != 2 {
 			t.Error("cluster status", s, err)
 		}

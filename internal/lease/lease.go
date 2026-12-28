@@ -570,8 +570,8 @@ func (l *Lease) settle(ctx context.Context, f fence) error {
 	if err != nil {
 		return err
 	}
-	if ended || !started {
-		return nil // either already finished, or crashed before journal.Started (effect never began)
+	if ended {
+		return nil
 	}
 	state, err := "", errors.New("nobody can tell")
 	if l.m.cfg.Settled != nil {
@@ -580,6 +580,12 @@ func (l *Lease) settle(ctx context.Context, f fence) error {
 	if err != nil {
 		return fmt.Errorf("lease %s: %w: %s %s since %s: %w", l.name, ErrUnsettled, f.Open.Op, f.Open.Target,
 			f.Open.Since.Format(time.RFC3339), err)
+	}
+	if !started {
+		// The crash came between the two notes and nothing began, or somebody has moved the journal away in the middle of
+		// the work. So systemd was asked, but there is no record to close.
+		log.Printf("celld: %s %s is open but not in the journal. Nothing of it runs now: %s", f.Open.Op, f.Open.Target, state)
+		return nil
 	}
 	log.Printf("celld: %s %s was broken off at an earlier time and has settled: %s", f.Open.Op, f.Open.Target, state)
 	return l.m.record(l.name, *f.Open, journal.Settled, state)

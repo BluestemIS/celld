@@ -108,7 +108,12 @@ type Care struct {
 	ScanAt   time.Time `json:"scan_at"`
 	Night    string    `json:"night,omitempty"`
 	Agrees   bool      `json:"agrees,omitempty"`
-	Update   string    `json:"update,omitempty"` // how the own update of the night stands
+	// Update is how the own update of the night stands. One that went wrong stays here until that is settled.
+	Update string `json:"update,omitempty"`
+	Left   int    `json:"left,omitempty"` // packages that the installer left out of an update that is ok otherwise
+	// The window that Decision is for. Without them (an older release) nobody knows when the turn of this host is.
+	WindowStart time.Time `json:"window_start,omitzero"`
+	WindowEnd   time.Time `json:"window_end,omitzero"`
 }
 
 // LeaseRecord is stored in mesh_leases KV with an explicit expiry timestamp.

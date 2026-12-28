@@ -3,8 +3,6 @@ package gitops
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,12 +10,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"celld/internal/authority"
+	"celld/internal/budget"
+	"celld/internal/durable"
 	"celld/internal/envelope"
 	"celld/internal/guard"
 	"celld/internal/nervous"
@@ -39,6 +41,11 @@ type StewardConfig struct {
 	MetricsFile     string         `yaml:"metrics_file,omitempty"`
 	// ProtectedPaths of the repository that no proposal may change, besides the built-in ones.
 	ProtectedPaths []string `yaml:"protected_paths,omitempty"`
+
+	// How many proposals of one host go to review. A cell with honest intentions needs less, see quickRefusals there.
+	MaxPerHour int    `yaml:"max_proposals_per_hour,omitempty"` // default 10
+	MaxPerDay  int    `yaml:"max_proposals_per_day,omitempty"`  // default 30
+	BudgetFile string `yaml:"budget_file,omitempty"`            // default proposals.json beside seen_file
 }
 
 // MaxPendingAge is how long the Steward waits for a verdict.
@@ -47,6 +54,12 @@ const MaxPendingAge = 15 * time.Minute
 type pendingReview struct {
 	req ReviewRequest
 	at  time.Time
+}
+
+// peerPair is what a reviewer has signed for the last change of a file: its content, and the one from before.
+type peerPair struct {
+	Approval envelope.PeerApproval `json:"approval"`
+	Undo     envelope.PeerApproval `json:"undo"`
 }
 
 // Steward verifies proposals, enforces host-scope + T3 rules, dispatches cross-HV reviews,
@@ -61,11 +74,12 @@ type Steward struct {
 	sign  *envelope.Signer
 	guard *envelope.Guard
 	files *Setup // nil without metrics
+	limit *budget.Ledger
 
 	mu            sync.Mutex
 	pending       map[string]pendingReview
 	done          map[string]bool
-	peerApprovals map[string]map[string]envelope.PeerApproval // host -> repoPath -> latest PeerApproval
+	peerApprovals map[string]map[string]peerPair // host -> repoPath -> last change
 
 	repo sync.Mutex // for changes of the repository
 }
@@ -98,7 +112,17 @@ func NewSteward(cfg StewardConfig, nc *nervous.Client, oc *opik.Client) (*Stewar
 	if err != nil {
 		return nil, fmt.Errorf("used messages: %w", err)
 	}
+	if cfg.MaxPerHour <= 0 {
+		cfg.MaxPerHour = 10
+	}
+	if cfg.MaxPerDay <= 0 {
+		cfg.MaxPerDay = 30
+	}
+	if cfg.BudgetFile == "" {
+		cfg.BudgetFile = filepath.Join(filepath.Dir(cfg.SeenFile), "proposals.json")
+	}
 	st := &Steward{
+		limit:         budget.Open(cfg.BudgetFile),
 		sign:          envelope.NewSigner(cfg.Host, envelope.Steward, priv),
 		guard:         guard,
 		files:         files,
@@ -110,24 +134,19 @@ func NewSteward(cfg StewardConfig, nc *nervous.Client, oc *opik.Client) (*Stewar
 		trust:         trust,
 		pending:       make(map[string]pendingReview),
 		done:          make(map[string]bool),
-		peerApprovals: make(map[string]map[string]envelope.PeerApproval),
+		peerApprovals: make(map[string]map[string]peerPair),
 	}
 	st.loadPeerApprovals()
 	return st, nil
 }
 
 func (s *Steward) peerApprovalsPath() string {
-	if s.cfg.SeenFile == "" {
-		return ""
-	}
 	return filepath.Join(filepath.Dir(s.cfg.SeenFile), "peer_approvals.json")
 }
 
+// loadPeerApprovals leaves out what an older release wrote: those are over, and name no commit.
 func (s *Steward) loadPeerApprovals() {
 	path := s.peerApprovalsPath()
-	if path == "" {
-		return
-	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -135,48 +154,66 @@ func (s *Steward) loadPeerApprovals() {
 		}
 		return
 	}
-	var loaded map[string]map[string]envelope.PeerApproval
+	var loaded map[string]map[string]peerPair
 	if err := json.Unmarshal(b, &loaded); err != nil {
 		log.Printf("celld steward: parse %s: %v", path, err)
 		return
 	}
-	if loaded != nil {
-		s.peerApprovals = loaded
-	}
+	s.peerApprovals = current(loaded)
 }
 
-func (s *Steward) savePeerApprovals() {
-	path := s.peerApprovalsPath()
-	if path == "" {
-		return
-	}
-	cutoff := time.Now().Add(-envelope.ApprovalTTL).UnixMilli()
-	pruned := make(map[string]map[string]envelope.PeerApproval, len(s.peerApprovals))
-	for host, byPath := range s.peerApprovals {
-		for rel, pa := range byPath {
-			if pa.Issued < cutoff {
+// current copies the pairs that still count.
+func current(all map[string]map[string]peerPair) map[string]map[string]peerPair {
+	from := time.Now().Add(-envelope.PeerApprovalTTL).UnixMilli()
+	out := make(map[string]map[string]peerPair, len(all))
+	for host, byPath := range all {
+		for rel, pair := range byPath {
+			if pair.Approval.Issued <= from {
 				continue
 			}
-			if pruned[host] == nil {
-				pruned[host] = make(map[string]envelope.PeerApproval)
+			if out[host] == nil {
+				out[host] = make(map[string]peerPair)
 			}
-			pruned[host][rel] = pa
+			out[host][rel] = pair
 		}
 	}
-	s.peerApprovals = pruned
-	b, err := json.Marshal(pruned)
+	return out
+}
+
+// keepPeerApprovals writes down the co-signatures of a change. It has to be done before the commit: the content from
+// before is among them, so they are right with and without it. Without them the host would refuse the change for good.
+func (s *Steward) keepPeerApprovals(host string, pairs map[string]peerPair) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := current(s.peerApprovals)
+	if next[host] == nil {
+		next[host] = make(map[string]peerPair)
+	}
+	for rel, pair := range pairs {
+		next[host][rel] = pair
+	}
+	b, err := json.Marshal(next)
+	if err == nil {
+		err = durable.Replace(s.peerApprovalsPath(), b, 0o600)
+	}
 	if err != nil {
-		log.Printf("celld steward: marshal peer approvals: %v", err)
-		return
+		return fmt.Errorf("keep the co-signatures: %w", err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		log.Printf("celld steward: write %s: %v", tmp, err)
-		return
+	s.peerApprovals = next
+	return nil
+}
+
+// peerApproval gives the co-signature for the content that is in the repository now.
+func (s *Steward) peerApproval(host, rel, sha string) *envelope.PeerApproval {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pair := s.peerApprovals[host][rel]
+	for _, pa := range []envelope.PeerApproval{pair.Approval, pair.Undo} {
+		if pa.SHA256 == sha {
+			return &pa
+		}
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		log.Printf("celld steward: rename %s: %v", path, err)
-	}
+	return nil
 }
 
 // Guard gives the metrics of refused messages.
@@ -340,14 +377,7 @@ func (s *Steward) BuildHostState(host string) (HostState, error) {
 		if err != nil {
 			return HostState{}, fmt.Errorf("approve %s: %w", rel, err)
 		}
-		s.mu.Lock()
-		if byPath := s.peerApprovals[host]; byPath != nil {
-			if pa, ok := byPath[rel]; ok && pa.SHA256 == approval.SHA256 {
-				paCopy := pa
-				approval.Peer = &paCopy
-			}
-		}
-		s.mu.Unlock()
+		approval.Peer = s.peerApproval(host, rel, approval.SHA256)
 		st.Files[rel], st.Approvals[rel] = content, approval
 	}
 	st.Timestamp = time.Now().UTC()
@@ -378,17 +408,15 @@ func (s *Steward) HandleProposal(ctx context.Context, p Proposal) {
 		s.reject(ctx, p, start, err.Error(), "proposal_rejected")
 		return
 	}
-	fileHashes, err := s.previewDiffHashes(p.Diff)
+	req, err := s.reviewRequest(p)
+	if err == nil {
+		err = s.limit.Spend(budget.Charge{Key: "hour/" + p.Host, Max: s.cfg.MaxPerHour, Window: time.Hour},
+			budget.Charge{Key: "day/" + p.Host, Max: s.cfg.MaxPerDay, Window: 24 * time.Hour})
+	}
 	if err != nil {
 		s.reject(ctx, p, start, err.Error(), "proposal_rejected")
 		return
 	}
-	req := ReviewRequest{
-		Proposal:   p,
-		GateHost:   s.cfg.Host,
-		FileHashes: fileHashes,
-	}
-	req.GateSig = SignCanonical(s.priv, req.CanonicalBytes())
 
 	s.mu.Lock()
 	for id, old := range s.pending {
@@ -423,7 +451,11 @@ func (s *Steward) HandleProposal(ctx context.Context, p Proposal) {
 		})
 	}
 	if err := s.sign.Publish(s.nc.Conn(), envelope.Review, ReviewSubject(p.ProposalID), req); err != nil {
-		log.Printf("celld steward: review of %s not requested: %v", p.ProposalID, err)
+		s.mu.Lock()
+		delete(s.pending, p.ProposalID)
+		s.done[p.ProposalID] = true
+		s.mu.Unlock()
+		s.reject(ctx, p, start, "the review could not be requested: "+err.Error(), "proposal_rejected")
 	}
 }
 
@@ -442,7 +474,7 @@ func (s *Steward) validateProposal(p Proposal) error {
 	if p.Hypervisor != th.Hypervisor {
 		return fmt.Errorf("hypervisor mismatch for %q: got %q want %q", p.Host, p.Hypervisor, th.Hypervisor)
 	}
-	diffFiles, err := ParseDiffFiles(p.Diff)
+	diffFiles, err := s.touched(p.Diff)
 	if err != nil {
 		return err
 	}
@@ -465,7 +497,7 @@ func (s *Steward) validateProposal(p Proposal) error {
 	if err := s.checkBaseCommit(p.BaseCommit); err != nil {
 		return err
 	}
-	cmd := exec.Command("git", "-C", s.cfg.RepoDir, "apply", "--check", "-")
+	cmd := s.apply("--check")
 	cmd.Stdin = strings.NewReader(p.Diff)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("git apply --check failed: %s (%v)", strings.TrimSpace(string(out)), err)
@@ -473,65 +505,129 @@ func (s *Steward) validateProposal(p Proposal) error {
 	return nil
 }
 
-// previewDiffHashes applies diff to HEAD in a temporary index (never touching the working tree or HEAD)
-// and returns the SHA-256 hex digest of each modified file's resulting content.
-func (s *Steward) previewDiffHashes(diff string) (map[string]string, error) {
+// apply is git apply for a diff on its input. Settings of Git must not change what comes out.
+func (s *Steward) apply(args ...string) *exec.Cmd {
+	return exec.Command("git", append(append([]string{"-C", s.cfg.RepoDir, "apply", "--whitespace=nowarn"}, args...), "-")...)
+}
+
+// touched gives the files that a diff changes, if Git reads the same names in it as we do.
+func (s *Steward) touched(diff string) ([]string, error) {
 	files, err := ParseDiffFiles(diff)
 	if err != nil {
 		return nil, err
 	}
-	if len(files) == 0 {
-		return nil, nil
+	cmd := s.apply("--numstat", "-z")
+	cmd.Stdin = strings.NewReader(diff)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git cannot read the diff: %w", err)
 	}
+	var git []string
+	for _, entry := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		f := strings.SplitN(entry, "\t", 3) // added, removed, path
+		git = append(git, f[len(f)-1])
+	}
+	slices.Sort(git)
+	if !slices.Equal(files, git) {
+		return nil, fmt.Errorf("the diff can be read in two ways: %q or %q", files, git)
+	}
+	return files, nil
+}
+
+// reviewRequest makes the request for a proposal against HEAD, signed. The reviewer works out the result by itself, and here
+// it must be what Git makes of it.
+func (s *Steward) reviewRequest(p Proposal) (ReviewRequest, error) {
 	s.repo.Lock()
 	defer s.repo.Unlock()
+	head, err := s.git("rev-parse", "HEAD")
+	if err != nil {
+		return ReviewRequest{}, err
+	}
+	req := ReviewRequest{Proposal: p, GateHost: s.cfg.Host, BaseCommit: strings.TrimSpace(head), Base: map[string]string{}}
+	files, err := ParseDiffFiles(p.Diff)
+	if err != nil {
+		return ReviewRequest{}, err
+	}
+	for _, rel := range files {
+		if req.Base[rel], err = s.fileAt(req.BaseCommit, rel); err != nil {
+			return ReviewRequest{}, err
+		}
+	}
+	changes, err := req.changes(time.Now())
+	if err != nil {
+		return ReviewRequest{}, err
+	}
+	if err := redact.Default.Check("review", req.Base); err != nil {
+		return ReviewRequest{}, fmt.Errorf("a file with a secret needs a person: %w", err)
+	}
+	preview, err := s.preview(req.BaseCommit, p.Diff, files)
+	if err != nil {
+		return ReviewRequest{}, err
+	}
+	for _, c := range changes {
+		if preview[c.path] != c.after {
+			return ReviewRequest{}, fmt.Errorf("git makes something else of the diff for %s", c.path)
+		}
+	}
+	req.GateSig = SignCanonical(s.priv, req.CanonicalBytes())
+	return req, nil
+}
 
-	tmpDir, err := os.MkdirTemp("", "celld-preview-*")
+// fileAt gives the content of a file at a commit. A new file is a matter for a person: nobody could take it back.
+func (s *Steward) fileAt(commit, rel string) (string, error) {
+	entry, err := s.git("ls-tree", "-z", commit, "--", rel)
+	if err != nil {
+		return "", err
+	}
+	info, name, _ := strings.Cut(strings.TrimSuffix(entry, "\x00"), "\t")
+	f := strings.Fields(info) // mode, type and object
+	if name != rel || len(f) != 3 || !strings.HasPrefix(f[0], "100") {
+		return "", fmt.Errorf("%s is no regular file of the repository", rel)
+	}
+	content, err := s.git("cat-file", "blob", f[2])
+	if err == nil && !utf8.ValidString(content) {
+		err = fmt.Errorf("%s is no text", rel)
+	}
+	return content, err
+}
+
+// preview gives what Git makes of files with the diff. It uses an index of its own and changes neither the working tree nor
+// HEAD. The caller holds repo.
+func (s *Steward) preview(commit, diff string, files []string) (map[string]string, error) {
+	dir, err := os.MkdirTemp("", "celld-preview-*")
 	if err != nil {
 		return nil, fmt.Errorf("temp dir for diff preview: %w", err)
 	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-	idxEnv := append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(tmpDir, "index"))
-
-	readTree := exec.Command("git", "-C", s.cfg.RepoDir, "read-tree", "HEAD")
-	readTree.Env = idxEnv
-	if out, err := readTree.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("git read-tree HEAD: %s (%v)", strings.TrimSpace(string(out)), err)
-	}
-	apply := exec.Command("git", "-C", s.cfg.RepoDir, "apply", "--cached", "-")
-	apply.Env = idxEnv
+	defer func() { _ = os.RemoveAll(dir) }()
+	apply := s.apply("--cached")
 	apply.Stdin = strings.NewReader(diff)
-	if out, err := apply.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("git apply --cached: %s (%v)", strings.TrimSpace(string(out)), err)
+	for _, cmd := range []*exec.Cmd{exec.Command("git", "-C", s.cfg.RepoDir, "read-tree", commit), apply} {
+		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(dir, "index"))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return nil, fmt.Errorf("preview of the diff: %s (%v)", strings.TrimSpace(string(out)), err)
+		}
 	}
-
-	hashes := make(map[string]string, len(files))
+	after := make(map[string]string, len(files))
 	for _, rel := range files {
-		ls := exec.Command("git", "-C", s.cfg.RepoDir, "ls-files", "-s", "--", rel)
-		ls.Env = idxEnv
+		ls := exec.Command("git", "-C", s.cfg.RepoDir, "ls-files", "-s", "-z", "--", rel)
+		ls.Env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(dir, "index"))
 		out, err := ls.Output()
 		if err != nil {
 			return nil, fmt.Errorf("git ls-files %s: %w", rel, err)
 		}
-		line := strings.TrimSpace(string(out))
-		if line == "" {
-			continue // deleted file
+		f := strings.Fields(string(out)) // mode, object, stage and path
+		if len(f) < 4 {
+			return nil, fmt.Errorf("%s is gone with the diff", rel)
 		}
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			return nil, fmt.Errorf("unexpected ls-files output for %s: %q", rel, line)
+		if after[rel], err = s.git("cat-file", "blob", f[1]); err != nil {
+			return nil, err
 		}
-		blob, err := s.git("cat-file", "blob", fields[1])
-		if err != nil {
-			return nil, fmt.Errorf("read preview blob %s: %w", rel, err)
-		}
-		sum := sha256.Sum256([]byte(blob))
-		hashes[rel] = hex.EncodeToString(sum[:])
 	}
-	return hashes, nil
+	return after, nil
 }
 
-// checkBaseCommit rejects proposals built against a stale HEAD commit.
+// checkBaseCommit rejects proposals built against a stale HEAD commit. A cell does not know the commit and
+// may leave it out. For the commit it is the one that the review was made against, see applyAndCommit.
 func (s *Steward) checkBaseCommit(base string) error {
 	base = strings.TrimSpace(base)
 	if base == "" {
@@ -564,8 +660,7 @@ func (s *Steward) HandleVerdict(ctx context.Context, v PeerVerdict) {
 	if !ok {
 		return
 	}
-	req := wait.req
-	p := req.Proposal
+	p := wait.req.Proposal
 	if time.Since(wait.at) > MaxPendingAge {
 		s.audit("verdict_too_late", p.IncidentID, v.ReviewerHost, "rejected", "proposal="+v.ProposalID)
 		return
@@ -625,27 +720,13 @@ func (s *Steward) HandleVerdict(ctx context.Context, v PeerVerdict) {
 		return
 	}
 
-	sha, err := s.applyAndCommit(ctx, req, v)
+	sha, err := s.applyAndCommit(ctx, wait.req, v)
 	end := time.Now().UTC()
 	if err != nil {
 		s.audit("git_merge_failed", p.IncidentID, p.Host, "error", err.Error())
 		s.publishResult(ProposalResult{ProposalID: p.ProposalID, IncidentID: p.IncidentID, Host: p.Host, Status: "failed",
-			Reason: "the change was approved, but the Steward could not commit it", Timestamp: end})
+			Reason: "the change was approved, but the Steward could not commit it: " + err.Error(), Timestamp: end})
 		return
-	}
-	if len(v.PeerApprovals) > 0 {
-		s.mu.Lock()
-		if s.peerApprovals == nil {
-			s.peerApprovals = make(map[string]map[string]envelope.PeerApproval)
-		}
-		if s.peerApprovals[p.Host] == nil {
-			s.peerApprovals[p.Host] = make(map[string]envelope.PeerApproval)
-		}
-		for rel, pa := range v.PeerApprovals {
-			s.peerApprovals[p.Host][rel] = pa
-		}
-		s.savePeerApprovals()
-		s.mu.Unlock()
 	}
 	res := ProposalResult{
 		ProposalID:   p.ProposalID,
@@ -697,12 +778,26 @@ func (s *Steward) HandleUndo(ctx context.Context, u Undo) {
 		res.Status, res.Reason = "undo_failed", err.Error()
 		s.audit("proposal_undo_failed", u.IncidentID, u.Host, "error", fmt.Sprintf("proposal=%s %v", u.ProposalID, err))
 	} else {
-		s.audit("proposal_undone", u.IncidentID, u.Host, "ok", fmt.Sprintf("proposal=%s sha=%s", u.ProposalID, sha))
+		if missing := s.unsigned(u.Host, files); len(missing) > 0 {
+			res.Reason += fmt.Sprintf("; no reviewer has signed the content from before of %s, so the host may refuse it", strings.Join(missing, ", "))
+		}
+		s.audit("proposal_undone", u.IncidentID, u.Host, "ok", fmt.Sprintf("proposal=%s sha=%s %s", u.ProposalID, sha, res.Reason))
 	}
 	s.publishResult(res)
 	if err == nil {
 		s.pushState(u.Host)
 	}
+}
+
+// unsigned gives those of files whose content at HEAD has no co-signature.
+func (s *Steward) unsigned(host string, files []string) (l []string) {
+	for _, f := range files {
+		content, err := s.fileAt("HEAD", f)
+		if err != nil || s.peerApproval(host, f, ContentHash(content)) == nil {
+			l = append(l, f)
+		}
+	}
+	return l
 }
 
 func (s *Steward) undo(ctx context.Context, u Undo) (sha string, files []string, err error) {
@@ -781,10 +876,46 @@ func (s *Steward) applyAndCommit(ctx context.Context, req ReviewRequest, v PeerV
 	)
 	s.repo.Lock()
 	defer s.repo.Unlock()
-	if err := s.checkBaseCommit(p.BaseCommit); err != nil {
+	if req.BaseCommit == "" {
+		return "", errors.New("the review names no base commit")
+	}
+	if err := s.checkBaseCommit(req.BaseCommit); err != nil {
+		return "", err
+	}
+	pairs, err := s.coSigned(req, v)
+	if err != nil {
+		return "", err
+	}
+	if err := s.keepPeerApprovals(p.Host, pairs); err != nil {
 		return "", err
 	}
 	return s.commitDiff(p.ProposalID, p.Host, p.Diff, msg)
+}
+
+// coSigned checks that the reviewer has signed exactly what the change makes, and what it replaces.
+func (s *Steward) coSigned(req ReviewRequest, v PeerVerdict) (map[string]peerPair, error) {
+	now := time.Now()
+	changes, err := req.changes(now)
+	if err != nil {
+		return nil, err
+	}
+	pairs := make(map[string]peerPair, len(changes))
+	for _, c := range changes {
+		pair := peerPair{v.PeerApprovals[c.path], v.UndoApprovals[c.path]}
+		if err := pair.Approval.Verify(s.trust, req.Proposal.Host, c.path, []byte(c.after), now); err != nil {
+			return nil, fmt.Errorf("co-signature of %s: %w", c.path, err)
+		}
+		if err := pair.Undo.Verify(s.trust, req.Proposal.Host, c.path, []byte(c.before), now); err != nil {
+			return nil, fmt.Errorf("co-signature for taking back %s: %w", c.path, err)
+		}
+		a, u := pair.Approval, pair.Undo
+		if a.From != v.ReviewerHost || u.From != v.ReviewerHost || a.Commit != req.BaseCommit || u.Commit != req.BaseCommit ||
+			a.Undoes != "" || u.Undoes != a.SHA256 || a.Issued != u.Issued {
+			return nil, fmt.Errorf("the co-signatures of %s do not belong to this review", c.path)
+		}
+		pairs[c.path] = pair
+	}
+	return pairs, nil
 }
 
 // commitDiff commits a diff, or leaves the repository as it was. The caller holds repo.
@@ -792,7 +923,7 @@ func (s *Steward) commitDiff(id, host, diff, msg string) (string, error) {
 	// apply --index compares owner and times with what git remembers. After a chown or a restored backup they differ.
 	// It also fails for a file that was really changed. Whether that matters is for apply to say.
 	_, _ = s.git("update-index", "-q", "--refresh")
-	applyCmd := exec.Command("git", "-C", s.cfg.RepoDir, "apply", "--index", "-")
+	applyCmd := s.apply("--index")
 	applyCmd.Stdin = strings.NewReader(diff)
 	if out, err := applyCmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("git apply --index: %s (%v)", strings.TrimSpace(string(out)), err)
@@ -803,7 +934,7 @@ func (s *Steward) commitDiff(id, host, diff, msg string) (string, error) {
 			return
 		}
 		// Left in the working tree, the change would make every later one for this file fail.
-		undo := exec.Command("git", "-C", s.cfg.RepoDir, "apply", "--index", "-R", "-")
+		undo := s.apply("--index", "-R")
 		undo.Stdin = strings.NewReader(diff)
 		if out, err := undo.CombinedOutput(); err != nil {
 			log.Printf("celld steward: proposal %s is not committed and still in the working tree: %s (%v)", id, strings.TrimSpace(string(out)), err)

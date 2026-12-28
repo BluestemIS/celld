@@ -174,7 +174,7 @@ func cmdCare(args []string) error {
 	before := fs.String("before", "", "replay: package scan from before a window")
 	after := fs.String("after", "", "replay: package scan from after it")
 	never := fs.Bool("never-restart", false, "replay: host is never restarted automatically")
-	settled := fs.String("settled", "", "on a hypervisor, after its own restart went wrong: what you did. Until then it does nothing by itself")
+	settled := fs.String("settled", "", "after the own update or restart went wrong: what you did. Until then a hypervisor does nothing by itself, and the group of a guest waits")
 	_ = fs.Parse(args)
 	if *before != "" {
 		b, err := selfcare.ReadScan(*before)
@@ -319,7 +319,7 @@ func cmdStatus(ctx context.Context, args []string) error {
 	}
 	defer nc.Close()
 	paused, reason, err := nc.IsPaused(ctx, cfg.Host)
-	hbs, _ := nc.ListHeartbeats()
+	hbs, hbErr := nc.ListHeartbeats()
 	sort.Slice(hbs, func(i, j int) bool { return hbs[i].Host < hbs[j].Host })
 	inhs, _ := nc.ListInhibits()
 	jsStatus, jsErr := nc.ClusterStatus()
@@ -339,6 +339,9 @@ func cmdStatus(ctx context.Context, args []string) error {
 	}
 	if jsErr != nil {
 		out["jetstream_error"] = jsErr.Error()
+	}
+	if hbErr != nil {
+		out["cells_error"] = hbErr.Error() // "cells" has the others
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
@@ -682,6 +685,7 @@ func cmdPropose(ctx context.Context, args []string) error {
 		Hypervisor:     cfg.Hypervisor,
 		Files:          []string{*file},
 		Diff:           diff,
+		BaseSHA256:     map[string]string{*file: gitops.ContentHash(*oldText)},
 		SymptomSummary: *summary,
 		Timestamp:      time.Now().UTC(),
 	}

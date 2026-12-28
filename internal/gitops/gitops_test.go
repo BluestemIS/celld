@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"celld/internal/authority"
+	"celld/internal/budget"
 	"celld/internal/control/controltest"
 	"celld/internal/envelope"
 	"celld/internal/nervous"
@@ -104,7 +105,7 @@ func TestTwoKeyPeerGitOps(t *testing.T) {
 	trust, _ := LoadTrustStore(trustPath)
 
 	s := &Steward{nc: nc, gate: authority.New("steward", authority.Enforce),
-		cfg:     StewardConfig{Host: "mgmt1", RepoDir: repo},
+		cfg:     StewardConfig{Host: "mgmt1", RepoDir: repo, SeenFile: filepath.Join(dir, "seen")},
 		priv:    monPriv,
 		trust:   trust,
 		pending: make(map[string]pendingReview),
@@ -120,6 +121,7 @@ func TestTwoKeyPeerGitOps(t *testing.T) {
 		Files:          []string{"hosts/node1/db.conf"},
 		Diff:           diff,
 		SymptomSummary: "Clear BROKEN_FLAG=1 to restore demo-db",
+		BaseSHA256:     map[string]string{"hosts/node1/db.conf": ContentHash("BROKEN_FLAG=1\n")},
 		Timestamp:      time.Now().UTC(),
 	}
 	p.ProposerSig = SignCanonical(node1Priv, p.CanonicalBytes())
@@ -151,8 +153,9 @@ func TestTwoKeyPeerGitOps(t *testing.T) {
 	rev := &Reviewer{gate: authority.New("reviewer", authority.Enforce),
 		host:       "node3",
 		hypervisor: "hv2",
-		cfg:        ReviewConfig{PrimaryURL: llmSrv.URL, PrimaryModel: "test-model"},
+		cfg:        ReviewConfig{PrimaryURL: llmSrv.URL, PrimaryModel: "test-model", MaxCloudPerDay: 20},
 		priv:       node3Priv,
+		cloud:      budget.Open(filepath.Join(dir, "cloud")),
 		trust:      trust,
 		http:       &http.Client{Timeout: 5 * time.Second},
 	}
@@ -163,8 +166,10 @@ func TestTwoKeyPeerGitOps(t *testing.T) {
 	}
 
 	// 5. Commit with all 3 signatures and verify trailers.
-	req := ReviewRequest{Proposal: p, GateHost: "mgmt1"}
-	req.GateSig = SignCanonical(monPriv, req.CanonicalBytes())
+	req, err := s.reviewRequest(p)
+	if err != nil {
+		t.Fatal(err)
+	}
 	verdict := PeerVerdict{
 		ProposalID:         p.ProposalID,
 		ProposalDigest:     p.Digest(),
@@ -176,7 +181,7 @@ func TestTwoKeyPeerGitOps(t *testing.T) {
 		Model:              "test-model",
 		Timestamp:          time.Now().UTC(),
 	}
-	verdict.PeerSig = SignCanonical(node3Priv, verdict.CanonicalBytes())
+	coSign(t, &verdict, node3Priv, req)
 
 	// The repository got another owner, or came from a backup: git's notes about the files are out of date.
 	past := time.Now().Add(-time.Hour)
@@ -267,7 +272,7 @@ func TestVerdictIsBoundToContent(t *testing.T) {
 	a := Proposal{ProposalID: "x", IncidentID: "i", Host: "node3", Hypervisor: "hv2", Files: []string{"f"}, Diff: "good", Timestamp: time.Now()}
 	for name, edit := range map[string]func(*Proposal){
 		"diff": func(p *Proposal) { p.Diff = "bad" }, "files": func(p *Proposal) { p.Files = []string{"g"} }, "summary": func(p *Proposal) { p.SymptomSummary = "s" },
-		"check": func(p *Proposal) { p.CheckOutput = "s" }, "time": func(p *Proposal) { p.Timestamp = p.Timestamp.Add(1) }, "base": func(p *Proposal) { p.BaseCommit = "b" },
+		"check": func(p *Proposal) { p.CheckOutput = "s" }, "time": func(p *Proposal) { p.Timestamp = p.Timestamp.Add(1) }, "base": func(p *Proposal) { p.BaseCommit = "b" }, "base hash": func(p *Proposal) { p.BaseSHA256 = map[string]string{"f": "h"} },
 	} {
 		b := a
 		edit(&b)

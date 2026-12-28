@@ -31,6 +31,7 @@ Add your own with `deny_units` (prefixes) and `deny_paths` (absolute paths) in `
 | Metric | Value |
 |---|---|
 | `patch_scan_timestamp_seconds` | when the scan ran. Required |
+| `patch_scan_started_timestamp_seconds` | when the scan began. With it, a scan that began before the packages were installed is not taken for one from after. Recommended |
 | `patch_scan_success` | 1 if the list is complete |
 | `patch_collector_success{collector="metadata"}` | 0 if the repositories could not be asked |
 | `patch_updates_pending` | number of updates, held ones included. Required |
@@ -40,6 +41,20 @@ Add your own with `deny_units` (prefixes) and `deny_paths` (absolute paths) in `
 | `patch_boot_time_seconds` | when the host started |
 | `patch_last_package_change_timestamp_seconds` | when a package last changed |
 | `patch_scan_info{role="container"}` | 1, in a container |
+
+## Updates that go wrong
+
+If an own update leaves the host unwell, its result is `unhealthy` and the other hosts of the `group` wait. That ends with a later good update, after 30 minutes in which the host is well and nothing of the update is left to install, after 7 days, or when a person says so on that host:
+
+```bash
+sudo celld care -c /etc/celld/celld.yaml -settled "what you did"
+```
+
+After a restart that went wrong, a hypervisor (`-c /etc/celld/warden.yaml`) does nothing by itself until somebody has done this. Packages that the installer leaves out, for example because of a version lock, make the result `failed`. They are reported, but nothing is rolled back and nobody waits.
+
+## Restarts and slow services
+
+After a restart the cell waits until the unit answers, 30 seconds at most. Set `start_limit_sec` (up to 90) for a unit that needs longer. If systemd cannot tell the state of a unit, the cell restarts nothing. After three such looks in a row it reports the unit as unhealthy.
 
 ## Hypervisors
 
@@ -87,6 +102,18 @@ Hypervisors must be Debian (`dpkg`) with ZFS storage.
 
 `harness: celld` runs a session in celld itself. `harness: pi` starts the Pi coding agent, with an extension that asks `celld guard` before each tool call.
 
+The cloud model gets at most `max_cloud_per_day` questions in 24 hours (default 20, negative for none). After that the reviewer rejects what the local model does not answer.
+
+## Reviewed changes
+
+A cell names the hash of each file as it is on the host. The Steward refuses a proposal if the file in the repository is different, so commit the current content first. It also refuses new and deleted files, files that are not text, and files with secrets. Those changes need a person.
+
+The reviewer works out the result of the diff by itself and signs that, together with the way back to the old content. These signatures count for 90 days, but an executor never goes back to an older one. A file that a person has changed in the repository has no signature of the reviewer: with `require_peer_approval` the host refuses it, so put it on the host by hand.
+
+The Steward sends at most 10 proposals of a host per hour and 30 per day to review (`max_proposals_per_hour`, `max_proposals_per_day`).
+
+**Release them together.** Cells, the Steward, the reviewer and the executors must have the same release for this. Older ones do not send the hashes, and their proposals are refused.
+
 ## Guard for other agents
 
 `celld guard` is a pre-tool hook for AI agents outside of celld. It reads `{"tool_name", "tool_input", "cwd"}` and prints `{"decision": "block", "reason": ...}` if it refuses.
@@ -99,7 +126,9 @@ celld guard --repo /srv/infra --protect hosts/edge/ --protect site.yml
 
 ## Dashboard
 
-Settings come from a file (`-c`) or from the environment: `CELLDASH_LISTEN`, `CELLDASH_NATS_URL`, `_NATS_CERT`, `_NATS_KEY`, `_NATS_CA`, `CELLDASH_PROM_URL`, `CELLDASH_QDRANT_URL`, `CELLDASH_QDRANT_COLLECTION`, `CELLDASH_OPIK_UI_URL`, `CELLDASH_GRAFANA_URL`, `CELLDASH_BROKERS`, `CELLDASH_HYPERVISORS`. A service without a URL is left out. The [Dockerfile](../Dockerfile) builds an image that runs it.
+Settings come from a file (`-c`) or from the environment: `CELLDASH_LISTEN`, `CELLDASH_NATS_URL`, `_NATS_CERT`, `_NATS_KEY`, `_NATS_CA`, `CELLDASH_PROM_URL`, `CELLDASH_QDRANT_URL`, `CELLDASH_QDRANT_COLLECTION`, `CELLDASH_OPIK_UI_URL`, `CELLDASH_GRAFANA_URL`, `CELLDASH_BROKERS`, `CELLDASH_HYPERVISORS`, `CELLDASH_ALLOW_FROM`. A service without a URL is left out. The [Dockerfile](../Dockerfile) builds an image that runs it.
+
+`allow_from` lists the addresses and networks that may see the page, usually only that of your proxy. Everybody else gets 403, except for `/healthz`. It looks at the address of the connection and ignores `X-Forwarded-For`. Without it, everybody who reaches the port can read the page.
 
 ## Firewall sensor
 

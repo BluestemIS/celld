@@ -9,13 +9,13 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"regexp"
+	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"celld/internal/authority"
+	"celld/internal/budget"
 	"celld/internal/envelope"
 	"celld/internal/nervous"
 	"celld/internal/opik"
@@ -37,6 +37,10 @@ type ReviewConfig struct {
 
 	// Files tells which unit reads a file, by its path in the repository. It is from the operator. The proposer cannot say it.
 	Files map[string]string `yaml:"files"`
+
+	MaxWaiting     int    `yaml:"max_waiting,omitempty"`       // requests in the queue beside the one at work, default 4
+	MaxCloudPerDay int    `yaml:"max_cloud_per_day,omitempty"` // calls of OpenRouter in 24 hours, default 20, negative for none
+	BudgetFile     string `yaml:"budget_file,omitempty"`       // default cloud.json beside seen_file
 }
 
 // Reviewer listens for cross-hypervisor ReviewRequests and responds with signed PeerVerdicts.
@@ -53,6 +57,8 @@ type Reviewer struct {
 	sign       *envelope.Signer
 	guard      *envelope.Guard
 	http       *http.Client
+	cloud      *budget.Ledger
+	queue      chan ReviewRequest
 }
 
 // The local model answers one question at a time, so a verdict may have to queue: busy is not away. Both together have to
@@ -96,7 +102,18 @@ func NewReviewer(host, hypervisor string, cfg ReviewConfig, nc *nervous.Client, 
 	if err != nil {
 		return nil, fmt.Errorf("used messages: %w", err)
 	}
+	if cfg.MaxWaiting <= 0 {
+		cfg.MaxWaiting = 4 // times both waits is still less than MaxProposalAge
+	}
+	if cfg.MaxCloudPerDay == 0 {
+		cfg.MaxCloudPerDay = 20
+	}
+	if cfg.BudgetFile == "" {
+		cfg.BudgetFile = filepath.Join(filepath.Dir(cfg.SeenFile), "cloud.json")
+	}
 	return &Reviewer{gate: nc.Gate(),
+		cloud:      budget.Open(cfg.BudgetFile),
+		queue:      make(chan ReviewRequest, cfg.MaxWaiting),
 		sign:       envelope.NewSigner(host, envelope.Reviewer, priv),
 		guard:      guard,
 		host:       host,
@@ -121,15 +138,25 @@ func (r *Reviewer) Run(ctx context.Context) error {
 			log.Printf("celld reviewer: %v", err)
 			return
 		}
-		go r.HandleRequest(ctx, req)
+		select {
+		case r.queue <- req:
+		default: // the cell suggests it again when nobody answers
+			log.Printf("celld reviewer: proposal %s of %s is left out, %d are waiting", req.Proposal.ProposalID, req.Proposal.Host, len(r.queue))
+		}
 	})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = sub.Unsubscribe() }()
 	log.Printf("celld reviewer listening host=%s hypervisor=%s", r.host, r.hypervisor)
-	<-ctx.Done()
-	return nil
+	for { // one at a time: the model answers one question at a time, and each answer can cost money
+		select {
+		case <-ctx.Done():
+			return nil
+		case req := <-r.queue:
+			r.HandleRequest(ctx, req)
+		}
+	}
 }
 
 // Guard gives the metrics of refused messages. It may be nil.
@@ -155,13 +182,20 @@ func (r *Reviewer) HandleRequest(ctx context.Context, req ReviewRequest) {
 		log.Printf("celld reviewer: invalid gate signature on proposal %s", p.ProposalID)
 		return
 	}
-	if _, ok := r.trust.VerifyHost(p.Host, envelope.Cell, p.CanonicalBytes(), p.ProposerSig); !ok {
+	if th, ok := r.trust.VerifyHost(p.Host, envelope.Cell, p.CanonicalBytes(), p.ProposerSig); !ok || th.Hypervisor != p.Hypervisor {
 		log.Printf("celld reviewer: invalid proposer signature on proposal %s", p.ProposalID)
 		return
 	}
 
 	start := time.Now().UTC()
-	decision, critique, modelUsed, tokensIn, tokensOut := r.evaluate(ctx, p)
+	var decision, critique, modelUsed string
+	var tokensIn, tokensOut int
+	changes, err := req.changes(start)
+	if err != nil {
+		decision, critique, modelUsed = "REJECT", err.Error(), "none"
+	} else {
+		decision, critique, modelUsed, tokensIn, tokensOut = r.evaluate(ctx, p)
+	}
 	end := time.Now().UTC()
 	critique = redact.Default.Text("review", critique) // before it is signed
 
@@ -176,16 +210,18 @@ func (r *Reviewer) HandleRequest(ctx context.Context, req ReviewRequest) {
 		Model:              modelUsed,
 		Timestamp:          end,
 	}
-	if decision == "APPROVE" && len(req.FileHashes) > 0 {
+	if decision == "APPROVE" {
+		// The hashes are of what this process has worked out from the diff that the model has read. Nobody else names them.
 		signer := envelope.NewSigner(r.host, envelope.Reviewer, r.priv)
-		verdict.PeerApprovals = make(map[string]envelope.PeerApproval, len(req.FileHashes))
-		for repoPath, shaHex := range req.FileHashes {
-			pa, err := signer.ApproveFileHashPeer(p.Host, repoPath, p.BaseCommit, shaHex)
+		verdict.PeerApprovals = make(map[string]envelope.PeerApproval, len(changes))
+		verdict.UndoApprovals = make(map[string]envelope.PeerApproval, len(changes))
+		for _, c := range changes {
+			approval, undo, err := signer.ApproveChangePeer(p.Host, c.path, req.BaseCommit, []byte(c.before), []byte(c.after))
 			if err != nil {
-				log.Printf("celld reviewer: failed to co-sign %s on proposal %s: %v", repoPath, p.ProposalID, err)
+				log.Printf("celld reviewer: failed to co-sign %s on proposal %s: %v", c.path, p.ProposalID, err)
 				return
 			}
-			verdict.PeerApprovals[repoPath] = pa
+			verdict.PeerApprovals[c.path], verdict.UndoApprovals[c.path] = approval, undo
 		}
 	}
 	if err := r.nc.MayAct(ctx, "review", r.host, r.host); err != nil {
@@ -242,10 +278,10 @@ Respond with strict JSON only: {"decision":"APPROVE"|"REJECT","critique":"one co
 	// The words of the proposer stay out: with an invented reason in the symptom the model approved an open service.
 	// The list of files could hold words too, so the names come from the diff.
 	files, err := ParseDiffFiles(p.Diff)
-	diff, ok := bareDiff(p.Diff)
-	if err != nil || !ok {
+	if err != nil {
 		return "REJECT", "the diff cannot be read (fail-closed)", "none", 0, 0
 	}
+	_, diff, _ := parseDiff(p.Diff)
 	facts, symptom := r.facts(p.Host, files)
 	system += facts
 	user := fmt.Sprintf("Proposer host: %s (%s)\nFiles: %s\nSymptom: %s\nDiff:\n%s",
@@ -265,7 +301,11 @@ Respond with strict JSON only: {"decision":"APPROVE"|"REJECT","critique":"one co
 		}
 		log.Printf("celld reviewer: no answer of the local model: %s", why)
 	}
-	if key := os.Getenv("OPENROUTER_API_KEY"); key != "" && r.cfg.PrimaryModel != "" {
+	if key := os.Getenv("OPENROUTER_API_KEY"); key != "" && r.cfg.PrimaryModel != "" && r.cfg.MaxCloudPerDay >= 0 {
+		if err := r.cloud.Spend(budget.Charge{Key: "review/openrouter", Max: r.cfg.MaxCloudPerDay, Window: 24 * time.Hour}); err != nil {
+			log.Printf("celld reviewer: the primary model is not asked: %v", err)
+			return "REJECT", "no reviewer LLM may be asked now (fail-closed)", "none", 0, 0
+		}
 		d, c, in, out, err := r.callChat(ctx, cloudWait, r.cfg.PrimaryURL, key, r.cfg.PrimaryModel, system, user)
 		if err == nil {
 			return d, c, r.cfg.PrimaryModel, in, out
@@ -273,56 +313,6 @@ Respond with strict JSON only: {"decision":"APPROVE"|"REJECT","critique":"one co
 		log.Printf("celld reviewer: no answer of OpenRouter: %v", err)
 	}
 	return "REJECT", "no reviewer LLM reachable (fail-closed)", "none", 0, 0
-}
-
-var hunk = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@`)
-
-// bareDiff leaves out the title behind @@, which git does not read. Everything else that git would skip is refused:
-// the model would read it.
-func bareDiff(diff string) (string, bool) {
-	lines := strings.Split(strings.TrimSuffix(diff, "\n"), "\n")
-	before, after := 0, 0 // lines that the hunk still has
-	for i := 0; i < len(lines); i++ {
-		l := lines[i]
-		h := hunk.FindStringSubmatch(l)
-		switch {
-		case before > 0 || after > 0:
-			if l == "" || !strings.ContainsRune("+- \\", rune(l[0])) {
-				return "", false
-			}
-			if l[0] == '-' || l[0] == ' ' {
-				before--
-			}
-			if l[0] == '+' || l[0] == ' ' {
-				after--
-			}
-			if before < 0 || after < 0 || l[0] == '\\' && l != noNewline {
-				return "", false
-			}
-		case h != nil && i > 0:
-			lines[i], before, after = h[0], count(h[1]), count(h[2])
-		case strings.HasPrefix(l, "--- ") && i+2 < len(lines) && strings.HasPrefix(lines[i+1], "+++ ") && hunk.MatchString(lines[i+2]):
-			i++
-		case l == noNewline && i > 0:
-		default:
-			return "", false
-		}
-	}
-	return strings.Join(lines, "\n") + "\n", before == 0 && after == 0
-}
-
-const noNewline = "\\ No newline at end of file"
-
-// count reads the length in the head of a hunk. Without a number it is 1.
-func count(s string) int {
-	if s == "" {
-		return 1
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		return -1
-	}
-	return n
 }
 
 // facts is what the operator says about the files of a proposal, and the symptom in our own words. The facts go to the

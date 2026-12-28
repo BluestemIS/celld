@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -705,6 +706,60 @@ func TestRequirePeerApproval(t *testing.T) {
 	if !resp.Allowed {
 		t.Fatalf("expected valid peer-approved apply to succeed, got %+v", resp)
 	}
+}
+
+// A co-signature lives long. An older reviewed content still does not come back with it, unless that takes the newest change back.
+func TestReviewedContentDoesNotComeBack(t *testing.T) {
+	h := startHarness(t, authority.Enforce, []uint32{uint32(os.Getuid())})
+	h.srv.cfg.RequirePeerApproval, h.srv.cfg.CooldownSec, h.srv.cfg.MaxPerHour = true, 0, 100
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.keys["node3"] = struct {
+		priv  ed25519.PrivateKey
+		roles []string
+	}{key, []string{envelope.Reviewer}}
+	reviewer := envelope.NewSigner("node3", envelope.Reviewer, key)
+	type signed struct{ do, undo envelope.PeerApproval }
+	change := func(before, after string) (s signed) {
+		t.Helper()
+		time.Sleep(2 * time.Millisecond) // the order goes by the time
+		if s.do, s.undo, err = reviewer.ApproveChangePeer("node1", testRepoPath, "c0ffee", []byte(before), []byte(after)); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	ab, bc := change("a\n", "b\n"), change("b\n", "c\n")
+	cd := change("c\n", "d\n")
+	step := func(name, content string, p envelope.PeerApproval, want string) {
+		t.Helper()
+		time.Sleep(2 * time.Millisecond)
+		a := h.approve(t, []byte(content)) // always a fresh word of the Steward
+		a.Peer = &p
+		if r := h.apply(t, []byte(content), a); r.Allowed != (want == "") || want != "" && r.Reason != "approval_"+want {
+			t.Fatalf("%s: %+v, want %q", name, r, want)
+		}
+	}
+	// The host was away for a day. Before, that was the end of the co-signature.
+	old := envelope.PeerApproval{V: envelope.Version, Host: "node1", RepoPath: testRepoPath, SHA256: ab.undo.SHA256, Commit: "c0ffee", From: "node3", Issued: time.Now().Add(-24 * time.Hour).UnixMilli()}
+	old.Sig = base64.StdEncoding.EncodeToString(ed25519.Sign(key, envelope.Canonical("celld/file-peer-approval",
+		strconv.Itoa(old.V), old.Host, old.RepoPath, old.SHA256, old.Commit, old.From, strconv.FormatInt(old.Issued, 10))))
+	step("reviewed a day ago", "a\n", old, "")
+	step("first change", "b\n", ab.do, "")
+	step("reviewed a day ago, and again after a newer one", "a\n", old, "peer_older")
+	step("drift", "b\n", ab.do, "")
+	step("second change", "c\n", bc.do, "")
+	step("the first one again", "b\n", ab.do, "peer_older")
+	step("undo of the first one", "a\n", ab.undo, "peer_older")
+	h.srv.used = &approvals{path: h.srv.used.path} // after a restart
+	step("the first one after a restart", "b\n", ab.do, "peer_older")
+	step("undo", "b\n", bc.undo, "")
+	step("drift after the undo", "b\n", bc.undo, "")
+	step("what was taken back", "c\n", bc.do, "peer_older")
+	step("the first one after the undo", "b\n", ab.do, "peer_older")
+	step("a new change", "d\n", cd.do, "")
+	step("the undo from before", "b\n", bc.undo, "peer_older")
 }
 
 func readJSON(data []byte, out *Response) error {

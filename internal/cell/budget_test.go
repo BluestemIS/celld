@@ -66,7 +66,7 @@ func TestLimitSurvivesRestart(t *testing.T) {
 		t.Error("the executor forgot its restarts with the file")
 	}
 	for i := 0; i < 4; i++ {
-		_ = c.reflex.RestartAndVerify(context.Background(), "app.service", protocol.NewIncidentID(), "", true)
+		_ = c.reflex.RestartAndVerify(context.Background(), "app.service", protocol.NewIncidentID(), "", 0, true)
 	}
 	if len(sys.seen) != 3+2 {
 		t.Errorf("%d restarts, want 3 and 2 after repairs", len(sys.seen))

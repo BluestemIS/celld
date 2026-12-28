@@ -12,7 +12,7 @@ One exception: a broken guest cannot put itself back to a snapshot, so its hyper
 2. **Look around.** It sends a symptom and checks for an *inhibition*: a note from another host that it has the same trouble at the root. If a dependency is down, the cell waits.
 3. **Tier 1, restart.** The cell asks the executor for a restart. Then it checks that the unit is well, and stays well.
 4. **Tier 2, diagnose.** If that did not help, a language model may look at redacted copies of the evidence. It answers with a verdict (`RESTART`, `CHANGE`, `NO ACTION`, `NEEDS HUMAN`) and perhaps with a changed copy of a managed file.
-5. **Review.** A change becomes a signed proposal. The Steward checks scope and signature and that the patch applies. A reviewer on *another hypervisor* judges it.
+5. **Review.** A change becomes a signed proposal. The Steward checks scope and signature, that the patch applies, and that the host has the same file as the repository. A reviewer on *another hypervisor* judges it, works out the result by itself and signs that.
 6. **Apply.** The Steward commits the change to its local Git repository. The host fetches the approved file, and its executor checks the signatures before it writes. If the service does not recover, the cell has the change taken back.
 7. **Tier 3** is what no automation may touch: SSH, firewalls, credentials, celld itself. It always needs a person.
 
@@ -70,4 +70,5 @@ A hypervisor goes step by step: `plan`, `packages`, `restart`. It restarts only 
 - Root on the machine where you type the release passphrase can record it.
 - The redaction knows patterns. It cannot find every secret. If logs must not leave your site, use only a local model.
 - Two reviewers on one physical machine are not independent. The `hypervisor` in `trusted_keys.yaml` must be the truth.
-- The dashboard has no login. It is read-only, but it shows host names and incidents.
+- The dashboard has no login. It is read-only, but it shows host names and incidents. Let only your proxy reach it (`allow_from`).
+- The routes between brokers accept every certificate of your CA. Use a CA of its own for the mesh, and let only brokers reach port 6222.

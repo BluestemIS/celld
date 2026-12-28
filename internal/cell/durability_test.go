@@ -446,7 +446,7 @@ func TestPassiveCell(t *testing.T) {
 			if sys.state != "failed" {
 				t.Fatal("restart")
 			}
-			if err := c.reflex.RestartAndVerify(ctx, "fixture", "", "", false); err == nil {
+			if err := c.reflex.RestartAndVerify(ctx, "fixture", "", "", 0, false); err == nil {
 				t.Fatal("adapter restart")
 			}
 			if err := nc.SetInhibit(protocol.Inhibit{Upstream: "upstream"}); err == nil {

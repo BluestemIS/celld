@@ -9,7 +9,9 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/netip"
 	"path"
+	"slices"
 	"strings"
 	"time"
 )
@@ -51,7 +53,35 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/stream", s.handleStream)
 	mux.HandleFunc("GET /web/", s.handleStatic)
 	mux.HandleFunc("GET /", s.handleIndex)
-	return securityHeaders(mux)
+	return securityHeaders(s.onlyFrom(mux))
+}
+
+// onlyFrom refuses callers outside AllowFrom. The health check stays open. It looks at the address of the connection and
+// at no header, which everybody can write. An entry that cannot be read allows nobody.
+func (s *Server) onlyFrom(next http.Handler) http.Handler {
+	if len(s.cfg.AllowFrom) == 0 {
+		return next
+	}
+	var nets []netip.Prefix
+	for _, a := range s.cfg.AllowFrom {
+		if ip, err := netip.ParseAddr(a); err == nil {
+			nets = append(nets, netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen()))
+		} else if n, err := netip.ParsePrefix(a); err == nil {
+			nets = append(nets, n.Masked())
+		} else {
+			log.Printf("celldash: allow_from: %q is no address and no network", a)
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			from, err := netip.ParseAddrPort(r.RemoteAddr)
+			if err != nil || !slices.ContainsFunc(nets, func(n netip.Prefix) bool { return n.Contains(from.Addr().Unmap()) }) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Run starts background collection and the HTTP server, stopping gracefully when ctx is cancelled.

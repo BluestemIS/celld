@@ -3,6 +3,7 @@ package sensor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -16,8 +17,12 @@ import (
 	"celld/internal/durable"
 )
 
+// Unknown is the state of a unit that nobody could read. It is no reason to do anything to the unit.
+const Unknown = "unknown"
+
 // SystemdRunner asks systemd. It changes nothing: that is the work of the executor.
 type SystemdRunner interface {
+	// IsActive gives the state. An error is only for a state that could not be read: a unit that is down has a state.
 	IsActive(ctx context.Context, unit string) (string, error)
 }
 
@@ -25,13 +30,17 @@ type SystemdRunner interface {
 type ExecSystemd struct{}
 
 func (ExecSystemd) IsActive(ctx context.Context, unit string) (string, error) {
-	cmd := exec.CommandContext(ctx, "systemctl", "is-active", unit)
-	out, err := cmd.Output()
-	state := strings.TrimSpace(string(out))
-	if state == "" && err != nil {
-		return "unknown", err
+	c, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(c, "systemctl", "is-active", unit).Output()
+	// systemctl also fails for a unit that is down, but then it says so.
+	if state := strings.TrimSpace(string(out)); state != "" && state != Unknown {
+		return state, nil
 	}
-	return state, nil
+	if err == nil {
+		err = errors.New("systemctl gave no state")
+	}
+	return Unknown, fmt.Errorf("state of %s: %w", unit, err)
 }
 
 // maxEvidence is how much of a text is kept, from its end.

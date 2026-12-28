@@ -841,6 +841,7 @@ func (c *Collector) recordReview(rr *gitops.ReviewRequest) {
 	defer c.mu.Unlock()
 	pv := c.getOrCreateProposalLocked(rr.Proposal.ProposalID, rr.Proposal.Timestamp)
 	cp := *rr
+	cp.Base = nil // the diff is enough to look at
 	pv.Review = &cp
 	pv.GateHost = rr.GateHost
 	if pv.Proposal == nil {

@@ -8,6 +8,7 @@ import (
 	"log"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -48,8 +49,33 @@ type UnitConfig struct {
 	DependsOn []string `yaml:"depends_on,omitempty"`
 	Evidence  []string `yaml:"evidence,omitempty"` // logs and settings that an AI session gets a copy of
 
-	Observe       bool `yaml:"observe,omitempty"`        // only report this unit, also when the cell acts
-	ProbeFailures int  `yaml:"probe_failures,omitempty"` // so many looks in a row must fail while the unit runs, starts or stops. 0 is 1
+	Observe       bool `yaml:"observe,omitempty"`         // only report this unit, also when the cell acts
+	ProbeFailures int  `yaml:"probe_failures,omitempty"`  // so many looks in a row must fail while the unit runs, starts or stops. 0 is 1
+	StartLimitSec int  `yaml:"start_limit_sec,omitempty"` // so long may it take until it answers after a restart by the cell. 0 is 30
+}
+
+const (
+	startLimit = 30 // seconds
+	// The cell looks at nothing else while it waits. Its heartbeat must not get old (2 minutes), nor its inhibitions.
+	maxStartLimit = 90
+	// So many looks in a row without a state, and the unit counts as unhealthy for everybody who only reads.
+	blindLooks = 3
+)
+
+func (u UnitConfig) startLimit() time.Duration {
+	if u.StartLimitSec <= 0 {
+		return startLimit * time.Second
+	}
+	return time.Duration(u.StartLimitSec) * time.Second
+}
+
+func checkUnits(units []UnitConfig) error {
+	for _, u := range units {
+		if u.StartLimitSec < 0 || u.StartLimitSec > maxStartLimit {
+			return fmt.Errorf("units: start_limit_sec of %s must be from 0 to %d", u.Name, maxStartLimit)
+		}
+	}
+	return nil
 }
 
 // DependencyConfig describes an external upstream dependency probed by this cell.
@@ -124,6 +150,8 @@ type Cell struct {
 	activeIncidents   map[string]string           // unit -> incidentID
 	unitStates        map[string]string           // unit -> last systemd state
 	missed            map[string]int              // unit -> failed probes in a row while it runs. Only for Tick
+	blind             map[string]int              // unit -> looks in a row that gave no state. Only for Tick
+	lastHealth        map[string]bool             // unit -> healthy when its state was last known. Only for Tick
 	apps              []error                     // what each of cfg.Apps last said, nil before the first look. Only for Tick
 	inhibitedNow      map[string]bool             // unit -> currently suppressed
 	trials            string                      // file for suggested
@@ -217,6 +245,8 @@ func New(cfg Config, nc *nervous.Client, sys sensor.SystemdRunner, exec executor
 		unitStates:        make(map[string]string),
 		inhibitedNow:      make(map[string]bool),
 		missed:            make(map[string]int),
+		blind:             make(map[string]int),
+		lastHealth:        make(map[string]bool),
 		refused:           make(map[string]string),
 		skipped:           make(map[string][]string),
 		suggested:         make(map[string]*suggestion),
@@ -262,7 +292,7 @@ func (c *Cell) SetProbeFunc(fn func(ctx context.Context, url string, timeout tim
 
 // Run executes the cell loop (and the optional Pull-GitOps converger) until ctx is cancelled.
 func (c *Cell) Run(ctx context.Context) error {
-	if err := checkApps(c.cfg.Apps); err != nil {
+	if err := errors.Join(checkApps(c.cfg.Apps), checkUnits(c.cfg.Units)); err != nil {
 		return err
 	}
 	if c.converger != nil {
@@ -285,18 +315,25 @@ func (c *Cell) Run(ctx context.Context) error {
 	}
 }
 
-// Tick executes one complete sense -> inhibit -> act cycle.
+// Tick executes one complete sense -> inhibit -> act cycle. When ctx ends, everything that it asks fails, which says
+// nothing about the host. So it stops there: it reports nothing more, and the last heartbeat and metrics stay as they are.
 func (c *Cell) Tick(ctx context.Context) {
 	if c.nc.Gate().Mode() == authority.Disabled {
 		return
 	}
 
 	paused, pauseReason, pauseErr := c.nc.IsPaused(ctx, c.cfg.Host)
+	if ctx.Err() != nil {
+		return
+	}
 	safeIsland := pauseErr != nil
 
 	// 1. Check declared upstream dependencies and publish Symptoms when unreachable.
 	for _, dep := range c.cfg.Dependencies {
 		if _, err := c.probeFn(ctx, dep.ProbeURL, 3*time.Second); err != nil {
+			if ctx.Err() != nil {
+				return
+			}
 			if c.nc.Connected() {
 				incID := ""
 				if inh, ok, ierr := c.nc.ActiveInhibit(dep.Name); ierr == nil && ok && inh.IncidentID != "" {
@@ -320,10 +357,25 @@ func (c *Cell) Tick(ctx context.Context) {
 	unitHealthy := make(map[string]bool, len(c.cfg.Units))
 	allHealthy := true
 	stateSnapshot := make(map[string]string, len(c.cfg.Units))
+	var blind []string
+	unwell := 0 // blind ones included
 
 	for _, u := range c.cfg.Units {
 		state, healthy, probeErr := c.look(ctx, u)
+		if ctx.Err() != nil {
+			return
+		}
 		stateSnapshot[u.Name] = state
+		if state == sensor.Unknown {
+			// Neither healthy nor down: the unit stays as it is, and so does all that the cell knows about it.
+			allHealthy = false
+			unwell++
+			blind = append(blind, u.Name)
+			c.handleUnknown(u.Name, probeErr, unitHealthy)
+			continue
+		}
+		delete(c.blind, u.Name)
+		c.lastHealth[u.Name] = healthy
 		unitHealthy[u.Name] = healthy
 
 		if healthy {
@@ -332,6 +384,7 @@ func (c *Cell) Tick(ctx context.Context) {
 			continue
 		}
 		allHealthy = false
+		unwell++
 		switch state {
 		case "active", "activating", "deactivating", "reloading":
 			// A busy service can miss a probe, and somebody may just be restarting it. One that has stopped is neither.
@@ -342,6 +395,9 @@ func (c *Cell) Tick(ctx context.Context) {
 		}
 		delete(c.missed, u.Name) // after a restart it gets the same patience again
 		c.handleUnhealthy(ctx, u, state, probeErr, paused, safeIsland, pauseReason)
+		if ctx.Err() != nil {
+			return
+		}
 	}
 
 	c.mu.Lock()
@@ -356,9 +412,18 @@ func (c *Cell) Tick(ctx context.Context) {
 		}
 		if !allHealthy {
 			sit.Sick = true
-			sit.Holds = append(sit.Holds, "own service unhealthy")
+			if len(blind) > 0 {
+				sit.Holds = append(sit.Holds, "state not known: "+strings.Join(blind, ", "))
+			}
+			if len(blind) < unwell {
+				sit.Holds = append(sit.Holds, "own service unhealthy")
+			}
 		}
-		c.apps = c.askApps(ctx)
+		apps := c.askApps(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		c.apps = apps
 		for i, err := range c.apps {
 			if err != nil {
 				sit.Sick = true
@@ -370,6 +435,9 @@ func (c *Cell) Tick(ctx context.Context) {
 		}
 		if c.care.NeedsFailed() {
 			sit.Failed, sit.Blind = c.beyondUnits(ctx)
+		}
+		if ctx.Err() != nil {
+			return
 		}
 		c.care.Tick(sit, now)
 		if c.nc.Gate().Allow(executor.OpRestartHost, "host") && c.care.RestartNow(sit, now) {
@@ -396,6 +464,23 @@ func (c *Cell) Tick(ctx context.Context) {
 			Units:      stateSnapshot,
 			Care:       c.care.Care(),
 		})
+	}
+}
+
+// handleUnknown reports a unit whose state could not be read. One look can fail for many reasons, so the metric keeps its
+// last value at first.
+func (c *Cell) handleUnknown(unit string, err error, unitHealthy map[string]bool) {
+	c.blind[unit]++
+	n := c.blind[unit]
+	c.metrics.IncAction(unit, "state_unknown")
+	if last, known := c.lastHealth[unit]; known || n >= blindLooks {
+		unitHealthy[unit] = last && n < blindLooks
+	}
+	detail := fmt.Sprintf("%d looks in a row: %v", n, err)
+	if n == blindLooks {
+		c.audit(protocol.AuditEvent{Event: "state_unknown", Unit: unit, Result: "error", Detail: detail})
+	} else if n < blindLooks {
+		c.logLocal("state_unknown", unit, detail)
 	}
 }
 
@@ -573,8 +658,13 @@ func (c *Cell) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 			}
 			return
 		}
+		if ctx.Err() != nil {
+			return
+		}
 		// Its owner says nothing if its cell or its whole host is down. A restart here would cure nothing either way.
-		if dep, err := c.unreachable(ctx, u.DependsOn); err != nil {
+		if dep, err := c.unreachable(ctx, u.DependsOn); ctx.Err() != nil {
+			return
+		} else if err != nil {
 			c.mu.Lock()
 			known := c.inhibitedNow[u.Name]
 			c.inhibitedNow[u.Name] = true
@@ -594,8 +684,8 @@ func (c *Cell) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 			return
 		}
 		// Looking around took seconds. The unit may have been unhealthy only because its upstream was, and that is back.
-		if _, healthy, _ := c.look(ctx, u); healthy {
-			return // the next tick closes the incident
+		if now, healthy, _ := c.look(ctx, u); healthy || now == sensor.Unknown {
+			return // the next tick closes the incident, or looks again
 		}
 	}
 
@@ -610,6 +700,9 @@ func (c *Cell) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 	}
 
 	c.failing(ctx, u.Name)
+	if ctx.Err() != nil {
+		return
+	}
 
 	// Respect per-unit cooldown / hourly rate limit.
 	t1Start := time.Now().UTC()
@@ -617,7 +710,14 @@ func (c *Cell) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 	var err error
 	if restart {
 		// Deterministic T1 reflex (0 LLM tokens). The executor takes the lease of the host and checks everything again.
-		err = c.reflex.RestartAndVerify(ctx, u.Name, incID, u.ProbeURL, false)
+		err = c.reflex.RestartAndVerify(ctx, u.Name, incID, u.ProbeURL, u.startLimit(), false)
+		if ctx.Err() != nil {
+			return // nobody waits for the unit any more. The journal of the executor has the restart
+		}
+		if errors.Is(err, reflex.ErrNotKnown) {
+			c.logLocal("state_unknown", u.Name, err.Error())
+			return // neither cured nor failed. The next looks tell
+		}
 		var no *executor.Denied
 		if errors.As(err, &no) && no.Reason == executor.DeniedBudget {
 			restart, why = false, no.Detail
@@ -838,17 +938,25 @@ func (c *Cell) runBrainEscalation(ctx context.Context, u UnitConfig, incID, deta
 		return
 	}
 
-	st, _ := c.sys.IsActive(ctx, u.Name)
-	healthy := st == "active"
-	if healthy && u.ProbeURL != "" {
-		_, perr := c.probeFn(ctx, u.ProbeURL, 3*time.Second)
-		healthy = perr == nil
+	state, healthy, lookErr := c.look(ctx, u)
+	if ctx.Err() != nil {
+		return
 	}
 	cured := false
 	switch {
 	case healthy: // on its own, or because of somebody else
+	case state == sensor.Unknown:
+		c.logLocal("state_unknown", u.Name, fmt.Sprintf("verdict %s not used: %v", res.Verdict, lookErr))
+		return // it may be well by now
 	case res.Verdict == "RESTART":
-		err := c.reflex.RestartAndVerify(ctx, u.Name, incID, u.ProbeURL, true)
+		err := c.reflex.RestartAndVerify(ctx, u.Name, incID, u.ProbeURL, u.startLimit(), true)
+		if ctx.Err() != nil {
+			return
+		}
+		if errors.Is(err, reflex.ErrNotKnown) {
+			c.logLocal("state_unknown", u.Name, err.Error())
+			return
+		}
 		var no *executor.Denied
 		if errors.As(err, &no) || errors.Is(err, executor.ErrNoAnswer) {
 			c.reportRefusal(u.Name, incID, err)
@@ -939,9 +1047,12 @@ func (c *Cell) unreachable(ctx context.Context, deps []string) (string, error) {
 	return "", nil
 }
 
-// look tells how a unit is right now.
+// look tells how a unit is right now. The state is sensor.Unknown if it cannot be read, and err says why.
 func (c *Cell) look(ctx context.Context, u UnitConfig) (state string, healthy bool, probeErr error) {
-	state, _ = c.sys.IsActive(ctx, u.Name)
+	state, err := c.sys.IsActive(ctx, u.Name)
+	if err != nil || state == "" || state == sensor.Unknown {
+		return sensor.Unknown, false, err
+	}
 	if state == "active" && u.ProbeURL != "" {
 		_, probeErr = c.probeFn(ctx, u.ProbeURL, 3*time.Second)
 	}

@@ -519,24 +519,35 @@ func (c *Client) PublishHeartbeat(hb protocol.Heartbeat) error {
 	return c.nc.Publish(protocol.HeartbeatSubject(hb.Host), data)
 }
 
-// ListHeartbeats returns the latest heartbeat for every registered cell.
+// ListHeartbeats returns the latest heartbeat for every registered cell. With an error the list has those that could be
+// read: enough to show, but whoever decides something must not take a host that is missing for one that does not exist.
 func (c *Client) ListHeartbeats() ([]protocol.Heartbeat, error) {
 	keys, err := BucketKeys(c.js, protocol.BucketState, "hb.*")
 	if err != nil {
 		return nil, err
 	}
 	var out []protocol.Heartbeat
+	var unread []error
 	for _, k := range keys {
-		entry, err := c.state.Get(k)
-		if err != nil {
+		var data []byte
+		if entry, err := c.state.Get(k); err == nil {
+			data = entry.Value()
+		} else if data, _, err = c.readLast(protocol.BucketState, k); err != nil { // that broker may be behind
+			unread = append(unread, fmt.Errorf("read %s: %w", k, err))
 			continue
+		} else if data == nil {
+			continue // deleted
 		}
 		var hb protocol.Heartbeat
-		if json.Unmarshal(entry.Value(), &hb) == nil && k == protocol.KeyHeartbeat(hb.Host) {
+		if err := json.Unmarshal(data, &hb); err != nil {
+			unread = append(unread, fmt.Errorf("decode %s: %w", k, err))
+		} else if k != protocol.KeyHeartbeat(hb.Host) {
+			unread = append(unread, fmt.Errorf("%s has the heartbeat of %q", k, hb.Host))
+		} else {
 			out = append(out, hb)
 		}
 	}
-	return out, nil
+	return out, errors.Join(unread...)
 }
 
 // PublishSymptom publishes a structured dependency/service symptom event.

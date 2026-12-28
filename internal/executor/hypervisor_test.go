@@ -3,6 +3,7 @@ package executor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -337,6 +338,24 @@ func TestBrokerElsewhereWaitsForTheHypervisor(t *testing.T) {
 	h.beat("hv1").Machine = nil // a hypervisor without own_update stops nobody who was not stopped before
 	if got := try(); r.act.n.Load() != 1 {
 		t.Errorf("%+v", got)
+	}
+}
+
+// partly is a mesh whose list of heartbeats lacks one that could not be read.
+type partly struct{ *groupMesh }
+
+func (p partly) ListHeartbeats() ([]protocol.Heartbeat, error) {
+	l, err := p.groupMesh.ListHeartbeats()
+	return l, errors.Join(err, errors.New("read hb.hv1: no answer"))
+}
+
+// The hypervisor that nobody could read may be the one that restarts at this moment.
+func TestUnreadHypervisorKeepsTheHostUp(t *testing.T) {
+	r := newRestartTest(t)
+	r.mesh.beats = append(r.mesh.beats, protocol.Heartbeat{Host: "hv2", Healthy: true, Timestamp: time.Now(), Machine: &protocol.Machine{}})
+	r.Server.mesh = partly{r.mesh}
+	if got := r.ask(t.Context(), nil); got.Reason != "group" || !strings.Contains(got.Detail, "hb.hv1") || r.act.n.Load() != 0 {
+		t.Errorf("%+v, %d restarts", got, r.act.n.Load())
 	}
 }
 

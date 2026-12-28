@@ -321,7 +321,7 @@ func (r *Runner) runStage(ctx context.Context, inc Incident, provider, model, ha
 		return failed(fmt.Errorf("brain: unknown harness %q", r.cfg.Harness))
 	}
 	// Each stage starts with fresh copies. What the first model has edited is not verified.
-	st, err := newStaging(r.cfg.StagingDir, inc)
+	st, err := newStaging(r.cfg.StagingDir, inc, r.redact)
 	if err != nil {
 		return failed(err)
 	}

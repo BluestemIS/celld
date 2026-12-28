@@ -17,5 +17,6 @@ review:
   seen_file: /var/lib/celld/review/seen.log
   fallback_base_url: http://127.0.0.1:8080/v1 # the local model. In spite of the name it is asked first
   primary_model: vendor/model # asked with OPENROUTER_API_KEY, only if the local model gives no answer
+  max_cloud_per_day: 20
   files: # which unit reads a file. The reviewer believes this and not the proposer
     hosts/node1/db.conf: demo-db.service

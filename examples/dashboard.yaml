@@ -2,6 +2,7 @@
 # Every setting except `nats.control` also has an environment variable, CELLDASH_*.
 authority: {mode: observe}
 listen_addr: 127.0.0.1:8090
+# allow_from: [192.0.2.10] # only this proxy may see more than /healthz
 nats:
   url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
   cert_file: /etc/celld/tls/dashboard.crt

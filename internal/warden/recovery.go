@@ -284,10 +284,7 @@ func (r *Recovery) reportWindow() time.Duration {
 
 // guestBeat gives the last heartbeat of a guest.
 func (w *Warden) guestBeat(instance string) (protocol.Heartbeat, bool) {
-	list, err := w.nc.ListHeartbeats()
-	if err != nil {
-		return protocol.Heartbeat{}, false
-	}
+	list, _ := w.nc.ListHeartbeats() // whatever is wrong with the heartbeat of another host says nothing about this one
 	for _, hb := range list {
 		if hb.Host == instance {
 			return hb, true

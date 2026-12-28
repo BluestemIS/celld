@@ -600,7 +600,7 @@ func (a *Ambassador) sampleMeshState(ctx context.Context) {
 		if paused, _, err := a.nc.IsPaused(ctx, ""); err == nil {
 			snap.globalPaused = paused
 		}
-		if hbs, err := a.nc.ListHeartbeats(); err == nil {
+		if hbs, err := a.nc.ListHeartbeats(); err == nil || len(hbs) > 0 {
 			now := time.Now().UTC()
 			snap.cells = make([]cellSample, 0, len(hbs))
 			for _, hb := range hbs {

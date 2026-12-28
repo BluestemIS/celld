@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"celld/internal/redact"
 )
 
 // A session sees only copies, in a directory of its own that is removed when it ends:
@@ -40,7 +42,7 @@ type staging struct {
 	notes []string // of the evidence, relative to dir
 }
 
-func newStaging(parent string, inc Incident) (*staging, error) {
+func newStaging(parent string, inc Incident, red *redact.Scrubber) (*staging, error) {
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return nil, err
 	}
@@ -64,6 +66,7 @@ func newStaging(parent string, inc Incident) (*staging, error) {
 		return name, os.WriteFile(path, []byte(f.Content), 0o600)
 	}
 	for _, f := range inc.Evidence {
+		f.Content = red.Text("llm", f.Content) // whole: the session reads it in parts, and a part can hide what a secret is
 		name, perr := put(evidenceDir, f)
 		s.notes, err = append(s.notes, name), errors.Join(err, perr)
 	}

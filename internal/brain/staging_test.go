@@ -15,6 +15,7 @@ import (
 
 	"celld/internal/authority"
 	"celld/internal/budget"
+	"celld/internal/redact"
 )
 
 func say(text string) string {
@@ -142,5 +143,21 @@ func TestRealPiCannotLeaveItsCopies(t *testing.T) {
 	res, got = run("/bin/false")
 	if strings.Contains(got[len(got)-1], "the evidence") || len(res.Changes) != 0 {
 		t.Errorf("the session works without the guard: %+v", res)
+	}
+}
+
+// A session reads its evidence in parts. The part that shows what a secret is can be another one, so it is masked as a whole.
+func TestEvidenceIsMaskedInTheFile(t *testing.T) {
+	s, err := newStaging(t.TempDir(), Incident{Evidence: []File{{"journal.txt", "start\n-----BEGIN PRIVATE KEY-----\nmade-up-key-body\n-----END PRIVATE KEY-----\nend\n"}},
+		Files: []File{{"/etc/app.conf", "PASSWORD=made-up\n"}}}, redact.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) string { b, _ := os.ReadFile(filepath.Join(s.dir, name)); return string(b) }
+	if got := read(s.notes[0]); got != "start\n[REDACTED:PRIVATE_KEY]\nend\n" {
+		t.Errorf("evidence %q", got)
+	}
+	if got := read(s.names[0]); got != "PASSWORD=made-up\n" { // or the mask would come back as a change
+		t.Errorf("file to change %q", got)
 	}
 }

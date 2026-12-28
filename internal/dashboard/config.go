@@ -21,6 +21,9 @@ type Config struct {
 	Hypervisors []string `yaml:"hypervisors"`
 	Version     string   `yaml:"version"`
 	Commit      string   `yaml:"commit"`
+	// AllowFrom are the addresses and networks that may ask for more than /healthz, for example those of the proxy
+	// that decides who may look. Empty: everybody.
+	AllowFrom []string `yaml:"allow_from"`
 }
 
 // ApplyEnv overrides Config fields from CELLDASH_* environment variables when set.
@@ -66,6 +69,9 @@ func (c *Config) ApplyEnv() {
 	}
 	if v := strings.TrimSpace(os.Getenv("CELLDASH_COMMIT")); v != "" {
 		c.Commit = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_ALLOW_FROM")); v != "" {
+		c.AllowFrom = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 	}
 }
 

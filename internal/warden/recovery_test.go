@@ -411,6 +411,31 @@ func TestOldHeartbeatDoesNotConfirm(t *testing.T) {
 	w.until(warden.Frozen, "no healthy heartbeat")
 }
 
+// The guest is healthy and says so. That another host has a heartbeat which nobody can read must not cost it its data.
+func TestUnreadableHeartbeatOfAnotherHost(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t).start()
+	js, err := w.dnc.Conn().JetStream()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kv, err := js.KeyValue(protocol.BucketState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := kv.Put(protocol.KeyHeartbeat("other"), []byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.dnc.ListHeartbeats(); err == nil {
+		t.Fatal("the list has no error")
+	}
+	w.beats("node1", true)
+	w.granted("r1", 30)
+	w.say("r1", true)
+	w.until("closed", "no rollback")
+	w.did(nothing)
+}
+
 // A guest that waits for a person is not restarted, and its hypervisor does not count as healthy.
 func TestFrozenAppIsLeftAlone(t *testing.T) {
 	t.Parallel()

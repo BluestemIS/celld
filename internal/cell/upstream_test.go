@@ -60,7 +60,7 @@ func TestNoRestartForAnOldReading(t *testing.T) {
 	sys := &stubSys{state: "active"}
 	c, _, _, _ := newDurabilityTestCell(t, sys, authority.Enforce)
 	c.cfg.Dependencies = []DependencyConfig{{Name: "node1:18123", ProbeURL: "http://node1"}}
-	c.cfg.Units = []UnitConfig{{Name: "app.service", ProbeURL: "http://app", DependsOn: []string{"node1:18123"}}}
+	c.cfg.Units = []UnitConfig{{Name: "app.service", ProbeURL: "http://app", DependsOn: []string{"node1:18123"}, StartLimitSec: 1}}
 	c.cfg.LookaroundSec = 1
 	for want, back := range []bool{true, false} { // 0 restarts, then 1
 		looks := 0

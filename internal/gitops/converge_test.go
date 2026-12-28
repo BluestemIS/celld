@@ -6,10 +6,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/hex"
 	"encoding/pem"
 	"fmt"
 	"math/big"
@@ -267,7 +265,7 @@ func TestPullGitOpsConverge(t *testing.T) {
 
 	// 4. Instant push convergence via StateSubject.
 	go func() { _ = conv.Run(ctx) }()
-	time.Sleep(1200 * time.Millisecond) // the first poll changes the file, and changes of a file are a second apart
+	time.Sleep(2 * time.Second) // the first poll changes the file, and changes of a file are a second apart
 	_ = os.WriteFile(localConf, []byte("STALE=1\n"), 0o644)
 	goodState, _ := st.BuildHostState("node1")
 	if err := st.sign.Publish(monNC.Conn(), envelope.State, StateSubject("node1"), goodState); err != nil {
@@ -358,7 +356,8 @@ func TestSwappedProposal(t *testing.T) {
 	}
 	propose := func(id, content string) Proposal {
 		diff, _ := BuildUnifiedDiff("hosts/node1/db.conf", "BROKEN_FLAG=1\n", content)
-		p := Proposal{ProposalID: id, IncidentID: "i", Host: "node1", Hypervisor: "hv1", Files: []string{"hosts/node1/db.conf"}, Diff: diff, Timestamp: time.Now().UTC()}
+		p := Proposal{ProposalID: id, IncidentID: "i", Host: "node1", Hypervisor: "hv1", Files: []string{"hosts/node1/db.conf"}, Diff: diff, Timestamp: time.Now().UTC(),
+			BaseSHA256: map[string]string{"hosts/node1/db.conf": ContentHash("BROKEN_FLAG=1\n")}}
 		k, _ := LoadPrivateKey(keys["node1"])
 		p.ProposerSig = SignCanonical(k, p.CanonicalBytes())
 		return p
@@ -366,7 +365,9 @@ func TestSwappedProposal(t *testing.T) {
 	verdict := func(p Proposal) PeerVerdict {
 		v := PeerVerdict{ProposalID: p.ProposalID, ProposalDigest: p.Digest(), ReviewerHost: "node3", ReviewerHypervisor: "hv2", Decision: "APPROVE"}
 		k, _ := LoadPrivateKey(keys["node3"])
-		v.PeerSig = SignCanonical(k, v.CanonicalBytes())
+		req := s.pending[p.ProposalID].req
+		req.Proposal = p
+		coSign(t, &v, k, req)
 		return v
 	}
 	conf := func() string { b, _ := os.ReadFile(filepath.Join(repo, "hosts/node1/db.conf")); return string(b) }
@@ -381,7 +382,9 @@ func TestSwappedProposal(t *testing.T) {
 	s = func() *Steward { s.pending, s.done = map[string]pendingReview{}, map[string]bool{}; return s }()
 	s.HandleProposal(ctx, good)
 	s.HandleProposal(ctx, bad) // same ID, must not take the place of the first
-	s.pending["old"] = pendingReview{ReviewRequest{Proposal: propose("old", "OLD=1\n")}, time.Now().Add(-MaxPendingAge - time.Second)}
+	past := s.pending["x"].req
+	past.Proposal = propose("old", "OLD=1\n")
+	s.pending["old"] = pendingReview{past, time.Now().Add(-MaxPendingAge - time.Second)}
 	s.HandleVerdict(ctx, verdict(s.pending["old"].req.Proposal))
 	if conf() != "BROKEN_FLAG=1\n" {
 		t.Fatalf("late verdict committed %q", conf())
@@ -435,13 +438,14 @@ func TestStaleBaseCommitAndPreviewHashes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hashes, err := s.previewDiffHashes(diff)
+	head, err := s.git("rev-parse", "HEAD")
 	if err != nil {
-		t.Fatalf("previewDiffHashes: %v", err)
+		t.Fatal(err)
 	}
-	wantSum := sha256.Sum256([]byte("GOOD=1\n"))
-	if got, want := hashes["hosts/node1/db.conf"], hex.EncodeToString(wantSum[:]); got != want {
-		t.Fatalf("preview hash got %q want %q", got, want)
+	const file = "hosts/node1/db.conf"
+	after, err := s.preview(strings.TrimSpace(head), diff, []string{file})
+	if err != nil || after[file] != "GOOD=1\n" {
+		t.Fatalf("preview: %q %v", after, err)
 	}
 	// Working tree must remain untouched.
 	if b, _ := os.ReadFile(filepath.Join(repo, "hosts/node1/db.conf")); string(b) != "BROKEN_FLAG=1\n" {
@@ -452,7 +456,7 @@ func TestStaleBaseCommitAndPreviewHashes(t *testing.T) {
 	if err := s.checkBaseCommit("0000000deadbeef"); err == nil {
 		t.Fatal("expected stale BaseCommit to be rejected")
 	}
-	head, err := s.git("rev-parse", "--short", "HEAD")
+	head, err = s.git("rev-parse", "--short", "HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,19 +464,28 @@ func TestStaleBaseCommitAndPreviewHashes(t *testing.T) {
 		t.Fatalf("current short HEAD rejected: %v", err)
 	}
 
-	// PeerApprovals persistence must keep fresh entries and prune expired ones.
-	fresh := envelope.PeerApproval{V: envelope.Version, Host: "node1", RepoPath: "hosts/node1/db.conf", SHA256: wantSumHex(hashes["hosts/node1/db.conf"]), Issued: time.Now().UnixMilli(), From: "node3", Sig: "sig"}
-	expired := envelope.PeerApproval{V: envelope.Version, Host: "node1", RepoPath: "hosts/node1/old.conf", SHA256: "deadbeef", Issued: time.Now().Add(-envelope.ApprovalTTL - time.Minute).UnixMilli(), From: "node3", Sig: "old"}
-	s.peerApprovals = map[string]map[string]envelope.PeerApproval{"node1": {"hosts/node1/db.conf": fresh, "hosts/node1/old.conf": expired}}
-	s.savePeerApprovals()
-	s2 := &Steward{cfg: s.cfg, peerApprovals: make(map[string]map[string]envelope.PeerApproval)}
-	s2.loadPeerApprovals()
-	if _, ok := s2.peerApprovals["node1"]["hosts/node1/db.conf"]; !ok {
-		t.Fatal("fresh peer approval was not persisted")
+	// The co-signatures survive a restart of the Steward, those that are over do not. What an older release has left is left out.
+	issued := func(age time.Duration) peerPair {
+		at := time.Now().Add(-age).UnixMilli()
+		return peerPair{envelope.PeerApproval{SHA256: "aa", Issued: at}, envelope.PeerApproval{SHA256: "bb", Issued: at, Undoes: "aa"}}
 	}
-	if _, ok := s2.peerApprovals["node1"]["hosts/node1/old.conf"]; ok {
-		t.Fatal("expired peer approval was not pruned")
+	if err := s.keepPeerApprovals("node1", map[string]peerPair{file: issued(30 * 24 * time.Hour), "hosts/node1/old.conf": issued(envelope.PeerApprovalTTL + time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	again := func() *Steward {
+		s := &Steward{cfg: s.cfg}
+		s.loadPeerApprovals()
+		return s
+	}
+	if s := again(); s.peerApproval("node1", file, "aa") == nil || s.peerApproval("node1", file, "bb").Undoes != "aa" || s.peerApproval("node1", file, "cc") != nil {
+		t.Fatalf("co-signatures after a restart: %+v", s.peerApprovals)
+	} else if s.peerApproval("node1", "hosts/node1/old.conf", "aa") != nil {
+		t.Fatal("a co-signature that is over was kept")
+	}
+	if err := os.WriteFile(s.peerApprovalsPath(), []byte(`{"node1":{"hosts/node1/db.conf":{"v":1,"host":"node1","sha256":"aa","iat":9999999999999}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := again(); s.peerApproval("node1", file, "aa") != nil {
+		t.Fatal("co-signature of an older release")
 	}
 }
-
-func wantSumHex(s string) string { return s }

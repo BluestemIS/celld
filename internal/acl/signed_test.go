@@ -215,7 +215,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 	diff, err := gitops.BuildUnifiedDiff("hosts/node3/app.conf", "MODE=old\n", "MODE=new\n")
 	must(err)
 	p := gitops.Proposal{ProposalID: protocol.NewIncidentID(), IncidentID: protocol.NewIncidentID(), Host: "node3", Hypervisor: "hv2",
-		Files: []string{"hosts/node3/app.conf"}, Diff: diff, SymptomSummary: "test", Timestamp: time.Now().UTC()}
+		Files: []string{"hosts/node3/app.conf"}, Diff: diff, BaseSHA256: map[string]string{"hosts/node3/app.conf": gitops.ContentHash("MODE=old\n")}, SymptomSummary: "test", Timestamp: time.Now().UTC()}
 	key, err := gitops.LoadPrivateKey(file("node3.ed25519"))
 	must(err)
 	p.ProposerSig = gitops.SignCanonical(key, p.CanonicalBytes())

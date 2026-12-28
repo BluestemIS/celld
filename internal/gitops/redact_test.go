@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"celld/internal/authority"
+	"celld/internal/budget"
 	"celld/internal/control/controltest"
 	"celld/internal/envelope"
 	"celld/internal/journal"
@@ -193,7 +194,7 @@ func TestReviewerFacts(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("OPENROUTER_API_KEY", "x")
-	r := &Reviewer{host: "hv1", gate: authority.New("reviewer", authority.Enforce), http: srv.Client(), cfg: ReviewConfig{PrimaryURL: srv.URL, PrimaryModel: "test-model",
+	r := &Reviewer{host: "hv1", gate: authority.New("reviewer", authority.Enforce), http: srv.Client(), cloud: budget.Open(filepath.Join(t.TempDir(), "cloud")), cfg: ReviewConfig{PrimaryURL: srv.URL, PrimaryModel: "test-model", MaxCloudPerDay: 20,
 		Files: map[string]string{"hosts/node1/db.conf": "db.service", "hosts/other/x.conf": "x.service"}}}
 	for _, c := range []struct {
 		host, file, symptom string
@@ -229,10 +230,12 @@ func TestReviewerFacts(t *testing.T) {
 			t.Fatal(err)
 		}
 		two := diff + strings.ReplaceAll(diff, "db.conf", "b.conf")
-		if got, ok := bareDiff(diff); !ok || got != diff {
-			t.Errorf("%q: %t %q", diff, ok, got)
+		if files, got, err := parseDiff(diff); err != nil || got != diff {
+			t.Errorf("%q: %v %q", diff, err, got)
+		} else if after, err := files[0].apply(c[0]); err != nil || after != c[1] {
+			t.Errorf("%q makes %q of %q: %v", diff, after, c[0], err)
 		}
-		if _, ok := bareDiff(two); !ok {
+		if files, err := ParseDiffFiles(two); err != nil || len(files) != 2 {
 			t.Errorf("two files: %q", two)
 		}
 	}

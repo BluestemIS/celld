@@ -203,3 +203,93 @@ func TestWithSharesMarkersAndCounters(t *testing.T) {
 		t.Errorf("metrics:\n%s", s.Metrics("serve"))
 	}
 }
+
+// Forms that are easy to miss. All of them are made up.
+func TestMoreSecretForms(t *testing.T) {
+	line := func(i int) string { return strings.Repeat("s3cr3tKEYBODY/"+string(rune('a'+i))+"+", 4)[:64] }
+	body := line(0) + "\n" + line(1) + "\n" + line(2) + "\ns3cr3tKEYBODYlast==\n"
+	for name, in := range map[string]string{
+		"encryption key":      "APP_ENCRYPTION_KEY=s3cr3t99abc",
+		"signing key":         "SIGNING_KEY: s3cr3t99abc",
+		"pass":                "DB_PASS=s3cr3t99",
+		"pass, json":          `{"smtp_pass":"s3cr3t99"}`,
+		"bare pass":           "user=x pass=s3cr3t99",
+		"pass flag":           "backup --pass s3cr3t99 -v",
+		"pwd":                 "pwd: s3cr3t99",
+		"db pwd":              "MSSQL_PWD=s3cr3t99",
+		"plural":              "PASSWORDS=s3cr3t99:s3cr3t98",
+		"plural keys":         `api_keys: "s3cr3t99"`,
+		"tokens":              "tokens=s3cr3t99",
+		"rails":               "secret_key_base: s3cr3t99",
+		"aws id":              "using AKIAS3CR3TS3CR3TABCD now",
+		"aws temporary id":    "ASIAS3CR3TS3CR3TABCD",
+		"aws secret":          `"SecretAccessKey": "s3cr3t99/abc+def"`,
+		"gitlab":              "remote: glpat-s3cr3t99abcdefghijkl",
+		"github":              "github_pat_11s3cr3t99abcdefghijkl",
+		"slack":               "xoxb-123456789012-s3cr3t99abc",
+		"cookie":              "Cookie: theme=dark; session=s3cr3t99",
+		"set-cookie":          "< Set-Cookie: sid=s3cr3t99; Path=/; HttpOnly",
+		"cookie, json":        `{"Cookie":"session=s3cr3t99"}`,
+		"cookie, json string": `{\"cookie\":\"session=s3cr3t99\"}`,
+		"session id":          "PHPSESSID=s3cr3t99",
+		"query auth":          "GET /v1/x?auth=s3cr3t99&a=1 200",
+		"query signature":     "https://b.example/o?a=1&X-Amz-Signature=s3cr3t99abc",
+		"slack hook":          "POST https://hooks.slack.com/services/T000/B000/s3cr3t99",
+		"discord hook":        "https://discord.com/api/webhooks/1234/s3cr3t99-abc",
+		"telegram":            "Post \"https://api.telegram.org/bot123456:s3cr3t99/sendMessage\"",
+		"url with @":          "postgres://app:p@s3cr3t99@db:5432/x",
+		"url with /":          "amqp://app:s3cr3t99/x/y@mq:5672/",
+		"url in a url":        "http://proxy:8080/?to=redis://a:s3cr3t99@h",
+		"url with a quote":    `redis://a:s3cr3t"99@h`,
+		"mail as user":        "smtp://me@example.org:s3cr3t99@mail:587",
+		"cut key":             body + "-----END PRIVATE KEY-----\ndone",
+		"middle of a key":     body,
+		"key in a journal":    "Dec 28 01:02:03 h svc[1]: " + strings.ReplaceAll(strings.TrimSpace(body), "\n", "\nDec 28 01:02:03 h svc[1]: "),
+		"key in a diff":       "+" + strings.ReplaceAll(strings.TrimSpace(body), "\n", "\n+"),
+		"end of a key":        "s3cr3tKEYBODYlast==\n-----END EC PRIVATE KEY-----",
+		"cut vault":           strings.Repeat("73336372337439396162", 4) + "\n" + strings.Repeat("73336372337439396162", 4) + "\n7333\nx: 1",
+	} {
+		out := New().Text("mesh", in)
+		if l := strings.ToLower(out); strings.Contains(l, "s3cr3t") || strings.Contains(l, "7333637") || !strings.Contains(out, "[REDACTED:") {
+			t.Errorf("%s: %q", name, out)
+		}
+		if again := New().Text("mesh", out); again != out {
+			t.Errorf("%s: a second pass changes %q to %q", name, out, again)
+		}
+	}
+	if out := New().Text("mesh", "a\n"+body+"-----END PRIVATE KEY-----\ndone"); out != "a\n[REDACTED:PRIVATE_KEY]\ndone" {
+		t.Errorf("around a key: %q", out)
+	}
+}
+
+func TestOrdinaryLogsStay(t *testing.T) {
+	hex64 := "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+	for _, in := range []string{
+		"PWD=/var/lib/x OLDPWD=/root",
+		"bypass=enabled compass: north, tests pass: 1200",
+		"private_key: /etc/ssl/private/x.key  signing_key_file=/etc/celld/keys/a.key",
+		"max_tokens=4096 tokens: 81234 tokens=12.5",
+		"GET http://db.mesh.example:8123/ping?user=a@b.c 200",
+		"proxy http://127.0.0.1:8080/x to admin@example.org",
+		"https://git.example/team/app.git",
+		"session 42 opened for user root(uid=0), session=c12",
+		"Started Session c2 of User x.",
+		"cookie: invalid, the client sent none",
+		"GET /x?key=cpu&auth=no&page=2 200",
+		"database-common-static-26.12.9.19-1.x86_64.rpm glibc-2.34-231.el9_7.10.x86_64",
+		"demo-db.service: Main process exited, code=exited, status=1/FAILURE",
+		hex64 + "\n" + hex64 + "\n" + hex64,
+		"image@sha256:" + hex64 + "\n" + hex64 + "  a.tar\n" + hex64 + "  b.tar",
+		"/usr/lib/python3.9/site-packages/very/long/path/that/goes/on/and/on/with/names/module.py\n/usr/lib/python3.9/site-packages/very/long/path/that/goes/on/and/on/with/names/other.py",
+		"commit e9a0105c090f4d1f0a53b6b3b2d8f0f1d2e3c4b5 glibc xoxo gluon-plugin",
+		"key: value\nencryption: on\nsigning: off\nsecret_file=/etc/x",
+		"tls: failed to verify certificate: x509: certificate has expired",
+	} {
+		if out := New().Text("mesh", in); out != in {
+			t.Errorf("harmless text %q became %q", in, out)
+		}
+		if err := New().Check("review", map[string]string{"diff": in, "pwd": "/x", "pass": "none"}); err != nil {
+			t.Errorf("%q: %v", in, err)
+		}
+	}
+}

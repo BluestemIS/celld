@@ -29,7 +29,7 @@ func TestSuggestedChange(t *testing.T) {
 			c, nc, _, audits := newDurabilityTestCell(t, sys, authority.Enforce)
 			dir := t.TempDir()
 			local, log := filepath.Join(dir, "db.conf"), filepath.Join(dir, "db.log")
-			for f, text := range map[string]string{local: "BROKEN=1\n", log: "bad flag\n"} {
+			for f, text := range map[string]string{local: "BROKEN=1\n", log: "-----BEGIN PRIVATE KEY-----\n" + strings.Repeat("made-up-key-body\n", 4000) + "-----END PRIVATE KEY-----\nbad flag\n"} { // longer than what a session gets
 				if err := os.WriteFile(f, []byte(text), 0o600); err != nil {
 					t.Fatal(err)
 				}
@@ -51,7 +51,7 @@ func TestSuggestedChange(t *testing.T) {
 			_ = nc.Conn().Flush()
 
 			pi := filepath.Join(dir, "pi")
-			script := "#!/bin/sh\necho x >> " + dir + "/ran\nfind . -type f > " + dir + "/seen\nsed -i s/BROKEN=1/BROKEN=0/ files" + local +
+			script := "#!/bin/sh\necho x >> " + dir + "/ran\nfind . -type f > " + dir + "/seen\ncat evidence" + log + " > " + dir + "/log\nsed -i s/BROKEN=1/BROKEN=0/ files" + local +
 				"\necho '" + `{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"CHANGE\nflag"}]}}` + "'\n"
 			if err := os.WriteFile(pi, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
@@ -66,6 +66,13 @@ func TestSuggestedChange(t *testing.T) {
 				t.Fatal(a)
 			}
 			m := <-proposals
+			if b, _ := os.ReadFile(dir + "/log"); !strings.Contains(string(b), "bad flag") || strings.Contains(string(b), "made-up") {
+				t.Fatalf("the session got %.200q", b)
+			}
+			var p gitops.Proposal
+			if err := json.Unmarshal(m.Data, &p); err != nil || p.BaseSHA256["hosts/node1/db.conf"] != gitops.ContentHash("BROKEN=1\n") || len(p.BaseSHA256) != 1 {
+				t.Fatalf("base of the proposal: %v %v", p.BaseSHA256, err)
+			}
 			if s := string(m.Data); !strings.Contains(s, "-BROKEN=1") || !strings.Contains(s, "+BROKEN=0") || m.Header.Get(envelope.Header) == "" {
 				t.Fatal(s)
 			}

@@ -3,15 +3,20 @@ package gitops
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"celld/internal/envelope"
+	"celld/internal/executor"
 )
 
 // Proposal is a signed, structured configuration change submitted by a host cell.
@@ -27,6 +32,10 @@ type Proposal struct {
 	CheckOutput    string    `json:"check_output,omitempty"`
 	Timestamp      time.Time `json:"ts"`
 	ProposerSig    string    `json:"proposer_sig"`
+
+	// BaseSHA256 has the hash of each file on the host before the change, by its path in the repository. With it the
+	// proposer signs the whole result and not only the lines in the diff.
+	BaseSHA256 map[string]string `json:"base_sha256,omitempty"`
 }
 
 // ReviewRequest is dispatched by the Policy Gate to cross-hypervisor Peer Reviewers.
@@ -35,7 +44,8 @@ type ReviewRequest struct {
 	Proposal   Proposal          `json:"proposal"`
 	GateHost   string            `json:"gate_host"`
 	GateSig    string            `json:"gate_sig"`
-	FileHashes map[string]string `json:"file_hashes,omitempty"` // repo_path -> resulting SHA-256 hex
+	BaseCommit string            `json:"base_commit"` // HEAD when the Steward took the proposal
+	Base       map[string]string `json:"base"`        // content of the files at that commit, by path
 }
 
 // PeerVerdict is a signed adversarial review verdict from a peer cell on a different hypervisor.
@@ -50,7 +60,8 @@ type PeerVerdict struct {
 	Model              string                           `json:"model,omitempty"`
 	Timestamp          time.Time                        `json:"ts"`
 	PeerSig            string                           `json:"peer_sig"`
-	PeerApprovals      map[string]envelope.PeerApproval `json:"peer_approvals,omitempty"`
+	PeerApprovals      map[string]envelope.PeerApproval `json:"peer_approvals,omitempty"` // for the new content, by path
+	UndoApprovals      map[string]envelope.PeerApproval `json:"undo_approvals,omitempty"` // for taking it back
 }
 
 // ProposalResult announces rejection or successful merge of a proposal.
@@ -116,7 +127,18 @@ func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 // CanonicalBytes returns the signing payload for a Proposal: every field but the signature.
 func (p Proposal) CanonicalBytes() []byte {
 	fields := []string{p.ProposalID, p.IncidentID, p.Host, p.Hypervisor, p.BaseCommit, p.Diff, p.SymptomSummary, p.CheckOutput, stamp(p.Timestamp)}
-	return envelope.Canonical("celld/proposal", append(fields, p.Files...)...)
+	if len(p.BaseSHA256) == 0 {
+		return envelope.Canonical("celld/proposal", append(fields, p.Files...)...)
+	}
+	fields = append(append(fields, strconv.Itoa(len(p.Files))), p.Files...)
+	return envelope.Canonical("celld/proposal-with-base", appendMap(fields, p.BaseSHA256)...)
+}
+
+func appendMap(fields []string, m map[string]string) []string {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		fields = append(fields, k, m[k])
+	}
+	return fields
 }
 
 // Digest names the exact content of a proposal. A verdict carries it.
@@ -127,71 +149,80 @@ func (p Proposal) Digest() string {
 
 // CanonicalBytes returns the signing payload for the dispatch of a proposal to its reviewers.
 func (r ReviewRequest) CanonicalBytes() []byte {
-	fields := []string{r.GateHost, r.Proposal.Digest(), r.Proposal.ProposerSig}
-	if len(r.FileHashes) > 0 {
-		keys := make([]string, 0, len(r.FileHashes))
-		for k := range r.FileHashes {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			fields = append(fields, k+"="+r.FileHashes[k])
-		}
-	}
-	return envelope.Canonical("celld/review", fields...)
+	return envelope.Canonical("celld/review", appendMap([]string{r.GateHost, r.Proposal.Digest(), r.Proposal.ProposerSig, r.BaseCommit}, r.Base)...)
 }
 
 // CanonicalBytes returns the signing payload for a PeerVerdict: every field but the signature.
 func (v PeerVerdict) CanonicalBytes() []byte {
 	fields := []string{v.ProposalID, v.ProposalDigest, v.IncidentID, v.ReviewerHost, v.ReviewerHypervisor,
 		v.Decision, v.Critique, v.Model, stamp(v.Timestamp)}
-	if len(v.PeerApprovals) > 0 {
-		keys := make([]string, 0, len(v.PeerApprovals))
-		for k := range v.PeerApprovals {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			fields = append(fields, k+"="+v.PeerApprovals[k].SHA256+":"+v.PeerApprovals[k].Sig)
+	for _, l := range []struct {
+		name string
+		m    map[string]envelope.PeerApproval
+	}{{"", v.PeerApprovals}, {"undo:", v.UndoApprovals}} {
+		for _, k := range slices.Sorted(maps.Keys(l.m)) {
+			fields = append(fields, l.name+k+"="+l.m[k].SHA256+":"+l.m[k].Sig)
 		}
 	}
 	return envelope.Canonical("celld/verdict", fields...)
 }
 
-// ParseDiffFiles extracts all touched repository-relative file paths from a unified diff.
-func ParseDiffFiles(diff string) ([]string, error) {
-	seen := make(map[string]bool)
-	var files []string
-	for _, line := range strings.Split(diff, "\n") {
-		var path string
-		switch {
-		case strings.HasPrefix(line, "--- a/"):
-			path = strings.TrimPrefix(line, "--- a/")
-		case strings.HasPrefix(line, "+++ b/"):
-			path = strings.TrimPrefix(line, "+++ b/")
-		case strings.HasPrefix(line, "--- /dev/null"), strings.HasPrefix(line, "+++ /dev/null"):
-			continue
-		default:
-			continue
-		}
-		path = strings.TrimSpace(path)
-		if idx := strings.IndexByte(path, '\t'); idx >= 0 {
-			path = path[:idx]
-		}
-		clean := filepath.ToSlash(filepath.Clean(path))
-		if clean == "" || clean == "." || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "..") || strings.Contains(clean, "/../") {
-			return nil, fmt.Errorf("invalid diff path %q", path)
-		}
-		if !seen[clean] {
-			seen[clean] = true
-			files = append(files, clean)
-		}
+// MaxProposalAge is how old a proposal may be when it is judged. The Steward waits as long for a verdict.
+const MaxProposalAge = MaxPendingAge
+
+// change is what a proposal makes of one file.
+type change struct{ path, before, after string }
+
+// changes applies the diff to the base. It gives nothing unless the diff changes exactly the files in the base, all of them
+// belong to the proposer, and the proposer has signed for this base. The Steward and the reviewer each ask for themselves.
+func (r ReviewRequest) changes(now time.Time) ([]change, error) {
+	p := r.Proposal
+	if age := now.Sub(p.Timestamp); age > MaxProposalAge || age < -envelope.Skew {
+		return nil, fmt.Errorf("the proposal is from %s, that is too old or in the future", stamp(p.Timestamp))
 	}
-	if len(files) == 0 {
-		return nil, fmt.Errorf("diff contains no file headers")
+	if !fullCommit.MatchString(r.BaseCommit) {
+		return nil, errors.New("no base commit")
 	}
-	sort.Strings(files)
-	return files, nil
+	files, _, err := parseDiff(p.Diff)
+	if err != nil {
+		return nil, err
+	}
+	if len(r.Base) != len(files) || len(p.BaseSHA256) != len(files) {
+		return nil, errors.New("the files in the diff, their content from before and the hashes of the proposer do not belong together (older release?)")
+	}
+	var out []change
+	for _, f := range files {
+		before, ok := r.Base[f.path]
+		if !ok || !slices.Contains(p.Files, f.path) {
+			return nil, fmt.Errorf("diff touches undeclared file %q", f.path)
+		}
+		if p.Host == "" || !strings.HasPrefix(f.path, "hosts/"+p.Host+"/") {
+			return nil, fmt.Errorf("scope violation: %q does not belong to %s", f.path, p.Host)
+		}
+		if ContentHash(before) != p.BaseSHA256[f.path] {
+			return nil, fmt.Errorf("%s is not the same on the host and in the repository", f.path)
+		}
+		after, err := f.apply(before)
+		if err != nil {
+			return nil, err
+		}
+		if before == after {
+			return nil, fmt.Errorf("%s does not change", f.path)
+		}
+		if len(before) > executor.MaxManagedFileSize || len(after) > executor.MaxManagedFileSize {
+			return nil, fmt.Errorf("%s has more than %d bytes", f.path, executor.MaxManagedFileSize)
+		}
+		out = append(out, change{f.path, before, after})
+	}
+	return out, nil
+}
+
+var fullCommit = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// ContentHash is how a content is named in proposals and approvals.
+func ContentHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }
 
 // BuildUnifiedDiff generates a clean git-compatible unified diff for one repository file

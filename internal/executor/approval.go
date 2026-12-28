@@ -17,6 +17,10 @@ type usedApproval struct {
 	Issued int64  `json:"iat"`
 	SHA256 string `json:"sha256"`
 	Commit string `json:"commit"`
+
+	// Of the newest co-signature of a Reviewer that was used. It lives for months, so only this keeps an older content away.
+	PeerIssued int64 `json:"peer_iat,omitempty"`
+	PeerUndo   bool  `json:"peer_undo,omitempty"`
 }
 
 // approvals remembers on disk which approvals were used, by local path. Without it a cell could keep an
@@ -65,6 +69,12 @@ func (l *approvals) checkLocked(target string, a *envelope.FileApproval) (map[st
 	if ok && (a.Issued < last.Issued || a.Issued == last.Issued && a.SHA256 != last.SHA256) {
 		return nil, &envelope.Refused{Reason: "older", Detail: fmt.Sprintf("a newer approval was used for %s", target)}
 	}
+	if p := a.Peer; ok && p != nil {
+		same := p.Issued == last.PeerIssued && (p.Undoes != "") == last.PeerUndo
+		if p.Older(last.PeerIssued, last.PeerUndo) || same && a.SHA256 != last.SHA256 {
+			return nil, &envelope.Refused{Reason: "peer_older", Detail: fmt.Sprintf("a newer reviewed content was used for %s", target)}
+		}
+	}
 	return used, nil
 }
 
@@ -76,7 +86,11 @@ func (l *approvals) use(target string, a *envelope.FileApproval) error {
 	if err != nil {
 		return err
 	}
-	used[target] = usedApproval{Issued: a.Issued, SHA256: a.SHA256, Commit: a.Commit}
+	u := usedApproval{Issued: a.Issued, SHA256: a.SHA256, Commit: a.Commit, PeerIssued: used[target].PeerIssued, PeerUndo: used[target].PeerUndo}
+	if a.Peer != nil {
+		u.PeerIssued, u.PeerUndo = a.Peer.Issued, a.Peer.Undoes != ""
+	}
+	used[target] = u
 	data, err := json.Marshal(used)
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(l.path), 0o750)

@@ -699,6 +699,34 @@ func TestCrashBeforeJournalStartLeavesNoOrphanSettled(t *testing.T) {
 	one(t, m, "started", "ok")
 }
 
+// Somebody has moved the damaged journal away while a change was under way. The note on the resource still has it.
+func TestMovedJournalDoesNotFreeRunningWork(t *testing.T) {
+	st, dir := newStore(), t.TempDir()
+	still, asked := errors.New("systemd job 7 is running"), 0
+	m := program(st, dir, "node1", func(_ context.Context, w Work) (string, error) {
+		if asked++; w.Op != "update" || w.Target != "celld-update.service" {
+			t.Errorf("asked about %+v", w)
+		}
+		return "active", still
+	})
+	if err := m.writeFence("host.node1", fence{Epoch: 1, ID: "update-1",
+		Open: &Work{ID: protocol.NewIncidentID(), Epoch: 1, Op: "update", Target: "celld-update.service", Since: time.Now().UTC()}}); err != nil {
+		t.Fatal(err)
+	}
+	r := m.Resource("host.node1")
+	if _, err := r.Acquire(bg, "restart"); !errors.Is(err, ErrUnsettled) || asked == 0 {
+		t.Fatalf("asked %d times, got %v", asked, err)
+	}
+	if n := m.open("host."); len(n) != 1 {
+		t.Fatal("no longer open", n)
+	}
+	still = nil
+	must(t, r)
+	if got := results(t, m); len(got) != 0 || len(m.open("host.")) != 0 {
+		t.Fatal("a record without a start, or still open", got)
+	}
+}
+
 func TestReconcileLeavesOthersAlone(t *testing.T) {
 	st, dir := newStore(), t.TempDir()
 	m := program(st, dir, "node1", func(context.Context, Work) (string, error) { t.Error("judged work under way"); return "", nil })

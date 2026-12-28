@@ -20,6 +20,7 @@ units:
   - name: demo-db.service
     probe_url: http://127.0.0.1:18123/healthz
     probe_failures: 3 # so many failed looks in a row before the cell acts
+    start_limit_sec: 30 # so long may it take to answer after a restart, 90 at most
     provides: ["node1:18123"]
     evidence: [/var/log/demo/db.log] # an AI session gets a copy of these
   - name: nginx.service

@@ -109,7 +109,7 @@ func (k *Keeper) remember(u *Attempt, now time.Time) {
 	if !k.cfg.Hypervisor {
 		return
 	}
-	if u.Result == OK {
+	if u.Result == OK || u.Left > 0 { // the packages that are in did no harm
 		if k.st.Bad != nil && !k.st.Bad.Restart {
 			k.st.Bad = nil
 		}
@@ -133,20 +133,26 @@ func (k *Keeper) unsettled(sit Situation) Situation {
 
 func (c Config) settledFile() string { return c.StateFile + ".settled" }
 
-// Settle notes that a person has brought the host into order after a bad update or restart. The running program reads it.
+// Settle notes that a person has brought the host into order after a bad update or restart. The running program reads it,
+// on a guest without the rights of root.
 func (c Config) Settle(why string) error {
 	if c.StateFile == "" || strings.TrimSpace(why) == "" {
 		return errors.New("needs a state_file and a word on what was done")
 	}
-	return os.WriteFile(c.settledFile(), []byte(why+"\n"), 0o600)
+	err := os.WriteFile(c.settledFile(), []byte(why+"\n"), 0o644)
+	return errors.Join(err, os.Chmod(c.settledFile(), 0o644)) // whatever the umask is
 }
 
 func (k *Keeper) settle(host string) {
-	if !k.cfg.Hypervisor || k.cfg.StateFile == "" {
+	if k.cfg.StateFile == "" {
 		return
 	}
 	why, err := os.ReadFile(k.cfg.settledFile())
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
 	if err != nil {
+		k.tell(host, "selfcare_settled", "refused", err.Error())
 		return
 	}
 	// First the file: if it stayed, it would settle the next one too.
@@ -154,8 +160,13 @@ func (k *Keeper) settle(host string) {
 		k.tell(host, "selfcare_settled", "refused", err.Error())
 		return
 	}
-	if k.st.Bad != nil {
-		k.st.Bad, k.st.InVain = nil, false
+	u := k.st.Update
+	wrong := u != nil && !u.open() && u.Result != OK && !u.Settled
+	if wrong {
+		u.Settled = true // or the group would hear of it until the next plan, which is made after the window
+	}
+	if wrong || k.st.Bad != nil || k.st.Wrong != nil {
+		k.st.Bad, k.st.Wrong, k.st.InVain = nil, nil, false
 		k.keep()
 		k.tell(host, "selfcare_settled", "ok", strings.TrimSpace(string(why)))
 	}

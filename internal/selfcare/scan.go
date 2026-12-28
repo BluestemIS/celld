@@ -23,8 +23,9 @@ type Package struct {
 
 // Scan is what the host knows about its own packages. A job of the operator writes it (docs/configuration.md, "Package scan").
 type Scan struct {
-	At          time.Time
-	OK          bool // the package list is complete
+	At          time.Time // when it was written
+	Began       time.Time // zero if the agent does not say so yet
+	OK          bool      // the package list is complete
 	Updates     []Package
 	Held        int // excluded on purpose, never planned
 	Reboot      bool
@@ -40,6 +41,27 @@ var (
 	label  = regexp.MustCompile(`([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"`)
 	unesc  = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\n`, "\n")
 )
+
+// after reports whether all that the scan says is from after t. One that had begun before can have listed the packages
+// before they were installed.
+func (s Scan) after(t time.Time) bool {
+	if s.Began.IsZero() {
+		return s.At.After(t)
+	}
+	return s.Began.After(t)
+}
+
+// left names the packages of a plan that are still as old as they were.
+func (s Scan) left(planned []Package) (l []string) {
+	for _, p := range planned {
+		for _, now := range s.Updates {
+			if now.Name == p.Name && now.From == p.From {
+				l = append(l, p.Name)
+			}
+		}
+	}
+	return l
+}
 
 // ReadScan reads the metrics file of the package scan.
 func ReadScan(path string) (Scan, error) {
@@ -74,6 +96,8 @@ func ParseScan(data []byte) (Scan, error) {
 		switch m[1] {
 		case "patch_scan_timestamp_seconds":
 			s.At = when(v)
+		case "patch_scan_started_timestamp_seconds":
+			s.Began = when(v)
 		case "patch_scan_success":
 			success = v == 1
 		case "patch_collector_success":
