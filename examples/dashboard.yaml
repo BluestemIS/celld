@@ -15,5 +15,6 @@ brokers: [celld-node1, celld-node2, celld-node3] # shown also while they are awa
 hypervisors: [hv1, hv2]
 prometheus_url: http://127.0.0.1:9090
 # qdrant_url: http://127.0.0.1:6333
+# qdrant_key_file: /etc/celld/keys/qdrant-read.key # a key that may only read is enough
 # opik_ui_url: https://opik.example.com
 # grafana_url: https://grafana.example.com/d/celld

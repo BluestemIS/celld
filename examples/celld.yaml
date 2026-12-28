@@ -65,6 +65,7 @@ gitops:
 memory:
   enabled: false
   qdrant_url: http://127.0.0.1:6333
+  # qdrant_key_file: /etc/celld/keys/qdrant.key
   collection: celld_antibodies
   embed_url: http://127.0.0.1:11434/v1/embeddings
   embed_model: nomic-embed-text

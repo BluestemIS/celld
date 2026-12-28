@@ -134,7 +134,7 @@ The console shows the brokers, all hosts and what they watch. Each incident has 
 
 *Example data. The hosts and the incident are made up.*
 
-Settings come from a file (`-c`) or from the environment: `CELLDASH_LISTEN`, `CELLDASH_NATS_URL`, `_NATS_CERT`, `_NATS_KEY`, `_NATS_CA`, `CELLDASH_PROM_URL`, `CELLDASH_QDRANT_URL`, `CELLDASH_QDRANT_COLLECTION`, `CELLDASH_OPIK_UI_URL`, `CELLDASH_GRAFANA_URL`, `CELLDASH_BROKERS`, `CELLDASH_HYPERVISORS`, `CELLDASH_ALLOW_FROM`. A service without a URL is left out. The [Dockerfile](../Dockerfile) builds an image that runs it.
+Settings come from a file (`-c`) or from the environment: `CELLDASH_LISTEN`, `CELLDASH_NATS_URL`, `_NATS_CERT`, `_NATS_KEY`, `_NATS_CA`, `CELLDASH_PROM_URL`, `CELLDASH_QDRANT_URL`, `CELLDASH_QDRANT_COLLECTION`, `CELLDASH_QDRANT_KEY` (the key itself) or `CELLDASH_QDRANT_KEY_FILE`, `CELLDASH_OPIK_UI_URL`, `CELLDASH_GRAFANA_URL`, `CELLDASH_BROKERS`, `CELLDASH_HYPERVISORS`, `CELLDASH_ALLOW_FROM`. A service without a URL is left out. The [Dockerfile](../Dockerfile) builds an image that runs it.
 
 `allow_from` lists the addresses and networks that may see the page, usually only that of your proxy. Everybody else gets 403, except for `/healthz`. It looks at the address of the connection and ignores `X-Forwarded-For`. Without it, everybody who reaches the port can read the page.
 
@@ -162,4 +162,4 @@ The sensor reports "unknown" once the file is three minutes old.
 ## Optional services
 
 - `opik: {url, project, ca_file}` sends traces of incidents to [Opik](https://github.com/comet-ml/opik).
-- `memory` keeps what helped in earlier incidents in [Qdrant](https://qdrant.tech). It only gives hints to a session and never permits anything.
+- `memory` keeps what helped in earlier incidents in [Qdrant](https://qdrant.tech). It only gives hints to a session and never permits anything. With `qdrant_key_file`, celld sends the API key in that file; it reads the file for each request.

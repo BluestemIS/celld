@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -14,17 +15,36 @@ import (
 	"celld/internal/redact"
 )
 
+// SetKey adds the API key in file to a request to Qdrant. It is read for each request, so that a new key needs no restart.
+// As a bearer token, which Go does not pass on when Qdrant's address sends it to another host.
+func SetKey(req *http.Request, file string) error {
+	if file == "" {
+		return nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("key of qdrant: %w", err)
+	}
+	key := strings.TrimSpace(string(data))
+	if key == "" {
+		return fmt.Errorf("key of qdrant: %s is empty", file)
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	return nil
+}
+
 // Config configures the Qdrant episodic antibody store and OpenAI-compatible embeddings endpoint.
 type Config struct {
-	Gate       *authority.Gate `yaml:"-"`
-	Enabled    bool            `yaml:"enabled"`
-	QdrantURL  string          `yaml:"qdrant_url"`  // e.g. http://127.0.0.1:6333
-	Collection string          `yaml:"collection"`  // e.g. celld_antibodies
-	EmbedURL   string          `yaml:"embed_url"`   // e.g. http://127.0.0.1:11434/v1/embeddings
-	EmbedModel string          `yaml:"embed_model"` // e.g. nomic-embed-text
-	VectorSize int             `yaml:"vector_size"` // default 768
-	TopK       int             `yaml:"top_k"`       // default 3
-	MinScore   float64         `yaml:"min_score"`   // default 0.55
+	Gate          *authority.Gate `yaml:"-"`
+	Enabled       bool            `yaml:"enabled"`
+	QdrantURL     string          `yaml:"qdrant_url"`      // e.g. http://127.0.0.1:6333
+	QdrantKeyFile string          `yaml:"qdrant_key_file"` // file with the API key of Qdrant; empty: it asks for none
+	Collection    string          `yaml:"collection"`      // e.g. celld_antibodies
+	EmbedURL      string          `yaml:"embed_url"`       // e.g. http://127.0.0.1:11434/v1/embeddings
+	EmbedModel    string          `yaml:"embed_model"`     // e.g. nomic-embed-text
+	VectorSize    int             `yaml:"vector_size"`     // default 768
+	TopK          int             `yaml:"top_k"`           // default 3
+	MinScore      float64         `yaml:"min_score"`       // default 0.55
 }
 
 // Antibody represents a stored incident remedy ("cured") or anti-memory ("failed_attempt").
@@ -239,6 +259,12 @@ func (c *Client) doJSON(ctx context.Context, method, url string, body any, out a
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	// The service that makes the embeddings must not see the key.
+	if url != c.cfg.EmbedURL {
+		if err := SetKey(req, c.cfg.QdrantKeyFile); err != nil {
+			return 0, err
+		}
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

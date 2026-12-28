@@ -13,6 +13,8 @@ type Config struct {
 	NATS             nervous.Config `yaml:"nats"`
 	PrometheusURL    string         `yaml:"prometheus_url"`
 	QdrantURL        string         `yaml:"qdrant_url"`
+	QdrantKeyFile    string         `yaml:"qdrant_key_file"` // a key that may only read is enough
+	QdrantKey        string         `yaml:"-"`               // the key itself, only from the environment of a container
 	QdrantCollection string         `yaml:"qdrant_collection"`
 	OpikUIURL        string         `yaml:"opik_ui_url"`
 	GrafanaURL       string         `yaml:"grafana_url"`
@@ -48,6 +50,12 @@ func (c *Config) ApplyEnv() {
 	}
 	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_URL")); v != "" {
 		c.QdrantURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_KEY_FILE")); v != "" {
+		c.QdrantKeyFile = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_KEY")); v != "" {
+		c.QdrantKey = v
 	}
 	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_COLLECTION")); v != "" {
 		c.QdrantCollection = v

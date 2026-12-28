@@ -1233,7 +1233,15 @@ func (c *Collector) pollQdrant(ctx context.Context) {
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(req)
+	var resp *http.Response
+	if c.cfg.QdrantKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.cfg.QdrantKey)
+	} else {
+		err = memory.SetKey(req, c.cfg.QdrantKeyFile)
+	}
+	if err == nil {
+		resp, err = c.http.Do(req)
+	}
 	if err != nil {
 		c.mu.Lock()
 		c.qdrantOK = false

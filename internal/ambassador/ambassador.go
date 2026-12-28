@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"celld/internal/durable"
+	"celld/internal/memory"
 	"celld/internal/nervous"
 	"celld/internal/protocol"
 	"celld/internal/redact"
@@ -36,6 +37,7 @@ type Config struct {
 	MetricsFile       string         `yaml:"metrics_file"`
 	HeartbeatSec      int            `yaml:"heartbeat_sec"`
 	QdrantURL         string         `yaml:"qdrant_url"`
+	QdrantKeyFile     string         `yaml:"qdrant_key_file"` // a key that may only read is enough
 	QdrantCollection  string         `yaml:"qdrant_collection"`
 }
 
@@ -628,6 +630,9 @@ func (a *Ambassador) sampleMeshState(ctx context.Context) {
 		body := []byte(`{"limit":250,"with_payload":true,"with_vector":false}`)
 		req, err := http.NewRequestWithContext(qctx, http.MethodPost,
 			fmt.Sprintf("%s/collections/%s/points/scroll", qURL, a.cfg.QdrantCollection), bytes.NewReader(body))
+		if err == nil {
+			err = memory.SetKey(req, a.cfg.QdrantKeyFile)
+		}
 		if err == nil {
 			req.Header.Set("Content-Type", "application/json")
 			if resp, rerr := a.http.Do(req); rerr == nil {
