@@ -17,6 +17,12 @@ Each host runs a small daemon, its *cell*. The cell watches the services of its 
 - **Can ask a language model** when a restart does not help. The model sees redacted copies in a session without credentials, and can only suggest. A change of a file needs a second, independent review and two signatures.
 - **Reports** through Prometheus metrics, a read-only dashboard, and one message per incident to [ntfy](https://ntfy.sh).
 
+## Dashboard
+
+![The console of the dashboard: brokers, health of the cells, topology, and a table with each host](docs/images/dashboard.png)
+
+*Example data. The hosts and the incident are made up.* [More about the dashboard](docs/configuration.md#dashboard)
+
 ## Platforms
 
 | System | Runs there | Tested |
