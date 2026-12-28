@@ -132,6 +132,8 @@ Settings come from a file (`-c`) or from the environment: `CELLDASH_LISTEN`, `CE
 
 ## Firewall sensor
 
+`celld perimeter` has been tested and runs on FreeBSD 15.1 (amd64). It only reads and reports. Build it with `make build-freebsd` and run it as a user of its own, for example `_celld`, with `daemon(8)` in an rc.d script.
+
 `pfctl` needs root even for reading. To run the sensor as another user, let root write its output every minute:
 
 ```sh

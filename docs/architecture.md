@@ -6,7 +6,11 @@ A central controller that repairs hosts needs root on all of them, and nothing i
 
 One exception: a broken guest cannot put itself back to a snapshot, so its hypervisor does that.
 
+![A cell and an executor on each Linux host, a Warden on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator](images/overview.svg)
+
 ## One incident
+
+![What happens when a service fails: notice, look around, six checks, restart. If that does not help: suggest, check, review, apply, and take it back if it is no better](images/incident.svg)
 
 1. **Notice.** The cell looks at its units every few seconds: systemd state and, if you set one, an HTTP probe.
 2. **Look around.** It sends a symptom and checks for an *inhibition*: a note from another host that it has the same trouble at the root. If a dependency is down, the cell waits.

@@ -6,6 +6,8 @@ Each host runs a small daemon, its *cell*. The cell watches the services of its 
 
 > **Status: experimental.** celld was built for one small fleet. The configuration may change between versions. Every role starts in `observe` mode and changes nothing until you say so. Read [the security model](docs/architecture.md#security-model) before you change that.
 
+![A cell and an executor on each Linux host, a Warden on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator](docs/images/overview.svg)
+
 ## What it does
 
 - **Restarts what is broken**, with cooldowns and hourly limits that survive crashes and reboots.
@@ -14,6 +16,15 @@ Each host runs a small daemon, its *cell*. The cell watches the services of its 
 - **Installs updates by itself** in a maintenance window, one host of a group at a time. With [Incus](https://linuxcontainers.org/incus/), guests get a snapshot first and go back to it if the update goes wrong.
 - **Can ask a language model** when a restart does not help. The model sees redacted copies in a session without credentials, and can only suggest. A change of a file needs a second, independent review and two signatures.
 - **Reports** through Prometheus metrics, a read-only dashboard, and one message per incident to [ntfy](https://ntfy.sh).
+
+## Platforms
+
+| System | Runs there | Tested |
+|---|---|---|
+| Linux with systemd | every role | in daily use |
+| FreeBSD | `perimeter`, the read-only sensor | in daily use on FreeBSD 15.1, amd64, as a user without privileges |
+
+The other roles compile for FreeBSD but have not been run there. The cell and the executor work through systemd, so celld does not restart services or install updates on FreeBSD.
 
 ## Try it
 
