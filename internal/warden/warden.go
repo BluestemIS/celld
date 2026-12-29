@@ -61,7 +61,8 @@ type Config struct {
 	MaxRollbackSec    int             `yaml:"max_rollback_sec"`
 	RestoreGraceSec   int             `yaml:"restore_grace_sec"`  // how long after the deadline a rollback may still begin
 	ConfirmSec        int             `yaml:"confirm_sec"`        // for the heartbeat that confirms the end
-	RollbackAllowlist []string        `yaml:"rollback_allowlist"` // guests that may lose their latest data
+	RollbackAllowlist []string          `yaml:"rollback_allowlist"`        // guests that may lose their latest data
+	RecoveryProbes    map[string]string `yaml:"recovery_probes,omitempty"` // guest -> external HTTP(S) URL checked before closing Confirming
 	OCIApps           []OCIAppConfig  `yaml:"oci_apps"`
 	ReplicaPrefix     string          `yaml:"replica_prefix"`
 	BackupUnit        string          `yaml:"backup_unit"` // copies the guests: no snapshot, rollback or restart while it runs. Empty: none
@@ -122,6 +123,7 @@ type Warden struct {
 	dir            string // with the recoveries. The files are the truth, nothing is kept here
 	uptime         func() (boot string, up time.Duration, err error)
 	brokers        map[string]bool        // hosts of brokers
+	probe          func(ctx context.Context, rawURL string) error
 	timers         map[string]*time.Timer // guest -> next look at its recovery
 	busy           map[string]bool        // guests that a goroutine works on
 	work           sync.WaitGroup         // those goroutines
@@ -175,6 +177,12 @@ func New(cfg Config, nc *nervous.Client, oc *opik.Client, runner IncusRunner) (*
 	allow := make(map[string]bool, len(cfg.RollbackAllowlist))
 	for _, h := range cfg.RollbackAllowlist {
 		allow[h] = true
+	}
+	for guest, rawURL := range cfg.RecoveryProbes {
+		u, err := url.Parse(rawURL)
+		if guest == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, fmt.Errorf("invalid recovery_probes entry for %q: %q", guest, rawURL)
+		}
 	}
 	own, err := newOwn(&cfg, nc.Gate().Mode())
 	if err != nil {

@@ -17,6 +17,8 @@ metrics_file: /var/lib/celld/celld_warden.prom
 # backup_unit: guest-backup.service # no snapshot, rollback or restart while this unit runs
 replica_prefix: backup- # stopped copies of guests of another hypervisor
 rollback_allowlist: [] # guests that may lose what they wrote since the snapshot. No databases
+# recovery_probes: # optional HTTP(S) URL per guest checked from the hypervisor before closing a recovery
+#   proxy: http://proxy.example.com/
 snapshot_keep_days: 3
 oci_apps: # app containers without a cell of their own
   - {name: wiki, probe_url: "http://wiki.example.com:3000/", observe_only: true}

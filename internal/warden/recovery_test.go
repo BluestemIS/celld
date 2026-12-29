@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -669,5 +672,77 @@ func TestCrashAnywhere(t *testing.T) {
 		if string(log) != c.log {
 			t.Errorf("%s: did %q, want %q", c.at, log, c.log)
 		}
+	}
+}
+
+func TestCrossHostRecoveryProbeWaitsAndPasses(t *testing.T) {
+	t.Parallel()
+	var probeOK atomic.Bool
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if !probeOK.Load() {
+			http.Error(w, "not ready", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	w := newWorld(t)
+	w.cfg.ConfirmSec = 6
+	w.cfg.RecoveryProbes = map[string]string{"node1": srv.URL}
+	w.start()
+	w.beats("node1", true)
+	w.granted("rp1", 10)
+	w.say("rp1", true)
+
+	// Guest reports healthy, but external probe is failing: recovery must stay in Confirming.
+	w.until(warden.Confirming, "")
+	deadline := time.Now().Add(4 * time.Second)
+	for hits.Load() < 1 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if hits.Load() < 1 {
+		t.Fatal("expected external probe to be called")
+	}
+	if st, why := state(w.dir, "node1"); st != warden.Confirming {
+		t.Fatalf("closed early while probe failed: %s (%s)", st, why)
+	}
+
+	// Once the external probe passes, the recovery closes cleanly.
+	probeOK.Store(true)
+	w.until("closed", "external probe ok")
+	w.did(nothing)
+}
+
+func TestCrossHostRecoveryProbeFreezesOnTimeout(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusBadGateway)
+	}))
+	t.Cleanup(srv.Close)
+
+	w := newWorld(t)
+	w.cfg.ConfirmSec = 2
+	w.cfg.RecoveryProbes = map[string]string{"node1": srv.URL}
+	w.start()
+	w.beats("node1", true)
+	w.granted("rp2", 10)
+	w.say("rp2", true)
+
+	w.until(warden.Frozen, "external recovery probe did not pass in time")
+	w.did(nothing)
+}
+
+func TestInvalidRecoveryProbeURL(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	_, err := warden.New(warden.Config{
+		Host:           "hv2",
+		RecoveryProbes: map[string]string{"proxy": "ftp://proxy.example.internal/"},
+	}, w.wnc, nil, nil)
+	if err == nil {
+		t.Fatal("expected error for non-http(s) recovery_probes URL")
 	}
 }

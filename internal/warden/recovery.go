@@ -17,6 +17,7 @@ import (
 	"celld/internal/durable"
 	"celld/internal/journal"
 	"celld/internal/protocol"
+	"celld/internal/sensor"
 )
 
 // States of a recovery. The file of a guest exists from before its snapshot until its health is confirmed. While it
@@ -431,12 +432,23 @@ func (w *Warden) advance(ctx context.Context, instance string) (next time.Durati
 			}
 		case Confirming:
 			if w.isRunning(ctx, r) && w.wellSince(instance, r.Beat) {
-				why := "the guest is healthy, no rollback"
-				if r.RolledBack {
-					why = "the guest is healthy after the rollback to " + r.Snapshot
+				ok, detail := w.probeOK(ctx, instance)
+				if ok {
+					why := "the guest is healthy, no rollback"
+					if r.RolledBack {
+						why = "the guest is healthy after the rollback to " + r.Snapshot
+					}
+					if detail != "" {
+						why += " (" + detail + ")"
+					}
+					w.finish(r, why)
+					return 0
 				}
-				w.finish(r, why)
-				return 0
+				if now >= r.ConfirmUntil {
+					w.freeze(r, "external recovery probe did not pass in time: "+detail)
+					return 0
+				}
+				return soon
 			}
 			if now >= r.ConfirmUntil {
 				w.freeze(r, "no healthy heartbeat from the guest in time")
@@ -456,6 +468,25 @@ func (w *Warden) due(r *Recovery, why string) {
 
 func (w *Warden) confirming(r *Recovery, up time.Duration) {
 	r.ConfirmUntil = up + time.Duration(w.cfg.ConfirmSec)*time.Second
+}
+
+// probeOK checks the configured external HTTP(S) probe for instance from the hypervisor before closing Confirming.
+// Guests without a recovery_probes entry pass immediately, preserving self-heartbeat confirmation.
+func (w *Warden) probeOK(ctx context.Context, instance string) (bool, string) {
+	rawURL := w.cfg.RecoveryProbes[instance]
+	if rawURL == "" {
+		return true, ""
+	}
+	var err error
+	if w.probe != nil {
+		err = w.probe(ctx, rawURL)
+	} else {
+		_, err = sensor.ProbeHTTP(ctx, rawURL, 3*time.Second)
+	}
+	if err != nil {
+		return false, fmt.Sprintf("external probe %s failed: %v", rawURL, err)
+	}
+	return true, "external probe ok"
 }
 
 // find looks for the guest of r. It must be the same one, on the same machine.

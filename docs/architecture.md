@@ -45,8 +45,8 @@ A guest asks the Warden of its hypervisor for a snapshot before it changes itsel
 
 | Situation at the hypervisor | What the Warden does |
 |---|---|
-| The guest reports that it is well, in time | Waits for its next heartbeat to confirm that, then closes the recovery |
-| No good report until the deadline | Stops the guest, restores the snapshot, starts it, and waits for its heartbeat |
+| The guest reports that it is well, in time | Waits for its next heartbeat (and any configured `recovery_probes` HTTP check from the hypervisor) to confirm, then closes the recovery |
+| No good report until the deadline | Stops the guest, restores the snapshot, starts it, and waits for its heartbeat (and any `recovery_probes` check) |
 | Paused, no majority, or a backup is running | Waits, up to `restore_grace_sec` |
 | It crashed during a rollback | Compares the real state with the recovery on disk and goes on from there |
 | Nobody can tell what is right | Freezes the recovery. `celld recovery` shows it, and a person closes it |
