@@ -1009,6 +1009,7 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 	wardenMap := make(map[string]*WardenView)
 	ociMap := make(map[string]*OCIAppStatus)
 	repMap := make(map[string]*ReplicaContainerStatus)
+	probeMap := make(map[string]map[string]*RecoveryProbeStatus)
 	ifaceMap := make(map[string]bool)
 	svcMap := make(map[string]bool)
 
@@ -1100,6 +1101,36 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 				}
 				rc.Running = val >= 1
 			}
+		case "celld_warden_recovery_probe_result":
+			guest := firstNonEmpty(r.Metric["exported_instance"], r.Metric["guest"], r.Metric["name"])
+			if guest != "" {
+				pm := probeMap[inst]
+				if pm == nil {
+					pm = make(map[string]*RecoveryProbeStatus)
+					probeMap[inst] = pm
+				}
+				p := pm[guest]
+				if p == nil {
+					p = &RecoveryProbeStatus{Instance: guest}
+					pm[guest] = p
+				}
+				p.OK = val >= 1
+			}
+		case "celld_warden_recovery_probe_timestamp_seconds":
+			guest := firstNonEmpty(r.Metric["exported_instance"], r.Metric["guest"], r.Metric["name"])
+			if guest != "" {
+				pm := probeMap[inst]
+				if pm == nil {
+					pm = make(map[string]*RecoveryProbeStatus)
+					probeMap[inst] = pm
+				}
+				p := pm[guest]
+				if p == nil {
+					p = &RecoveryProbeStatus{Instance: guest}
+					pm[guest] = p
+				}
+				p.CheckedAt = val
+			}
 		case "celld_perimeter_up":
 			out.perimeter.Available = true
 			out.perimeter.Up = val >= 1
@@ -1148,9 +1179,16 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 			w.ReplicasRunning++
 		}
 	}
+	for hv, pm := range probeMap {
+		w := getWarden(hv)
+		for _, p := range pm {
+			w.RecoveryProbes = append(w.RecoveryProbes, *p)
+		}
+	}
 	for _, w := range wardenMap {
 		sort.Slice(w.OCIApps, func(i, j int) bool { return w.OCIApps[i].Name < w.OCIApps[j].Name })
 		sort.Slice(w.Replicas, func(i, j int) bool { return w.Replicas[i].Name < w.Replicas[j].Name })
+		sort.Slice(w.RecoveryProbes, func(i, j int) bool { return w.RecoveryProbes[i].Instance < w.RecoveryProbes[j].Instance })
 		out.wardens = append(out.wardens, *w)
 	}
 	sort.Slice(out.wardens, func(i, j int) bool { return out.wardens[i].Host < out.wardens[j].Host })

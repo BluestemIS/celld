@@ -463,6 +463,11 @@
           <div class="pill-grid">${(w.oci_apps || []).map((o) =>
             `<span class="oci-chip ${o.running && o.healthy ? "ok" : "err"}"><i class="dot"></i>${esc(o.name)}</span>`).join("") || `<span class="c-muted">None</span>`}</div>
         </div>
+        ${(w.recovery_probes || []).length ? `<div>
+          <div class="sub-label">Cross-Host Recovery Probes</div>
+          <div class="pill-grid">${w.recovery_probes.map((p) =>
+            `<span class="oci-chip ${p.ok ? "ok" : "err"}" title="${p.checked_at ? esc(new Date(p.checked_at * 1000).toISOString()) : ""}"><i class="dot"></i>${esc(p.instance)} ${p.ok ? "OK" : "FAIL"}</span>`).join("")}</div>
+        </div>` : ""}
         <div>
           <div class="sub-label">Standby Backup Replicas (should stay stopped)</div>
           <div class="pill-grid">${(w.replicas || []).map((r) =>

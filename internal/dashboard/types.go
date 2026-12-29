@@ -96,6 +96,13 @@ type ReplicaContainerStatus struct {
 	Running    bool   `json:"running"`
 }
 
+// RecoveryProbeStatus tracks the latest cross-host recovery probe result for a guest.
+type RecoveryProbeStatus struct {
+	Instance  string  `json:"instance"`
+	OK        bool    `json:"ok"`
+	CheckedAt float64 `json:"checked_at,omitempty"`
+}
+
 // WardenView summarizes a Hypervisor Warden (one per hypervisor).
 type WardenView struct {
 	Host            string                   `json:"host"`
@@ -110,6 +117,7 @@ type WardenView struct {
 	OCIApps         []OCIAppStatus           `json:"oci_apps,omitempty"`
 	Replicas        []ReplicaContainerStatus `json:"replicas,omitempty"`
 	ReplicasRunning int                      `json:"replicas_running"`
+	RecoveryProbes  []RecoveryProbeStatus    `json:"recovery_probes,omitempty"`
 }
 
 // InterfaceStatus tracks a network interface reported by the FreeBSD perimeter sensor.
