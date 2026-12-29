@@ -138,6 +138,8 @@ type Warden struct {
 	ociRunning     map[string]bool
 	ociHealthy     map[string]bool
 	replicaRunning map[string]bool
+	recoveryProbeOK map[string]bool
+	recoveryProbeAt map[string]time.Time
 	zpoolHealthy   bool
 	connected      bool
 	paused         bool
@@ -212,6 +214,8 @@ func New(cfg Config, nc *nervous.Client, oc *opik.Client, runner IncusRunner) (*
 		ociRunning:     make(map[string]bool),
 		ociHealthy:     make(map[string]bool),
 		replicaRunning: make(map[string]bool),
+		recoveryProbeOK: make(map[string]bool),
+		recoveryProbeAt: make(map[string]time.Time),
 		grants:         make(map[string]uint64),
 		rollbacks:      make(map[string]uint64),
 		care: selfcare.New(cfg.SelfCare, func(ev protocol.AuditEvent) {
@@ -1112,6 +1116,23 @@ func (w *Warden) flushMetrics() error {
 		fmt.Fprintf(&b, "celld_warden_recoveries{state=%q} %d\n", st, n)
 	}
 
+	if len(w.recoveryProbeAt) > 0 {
+		names := make([]string, 0, len(w.recoveryProbeAt))
+		for n := range w.recoveryProbeAt {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		b.WriteString("# HELP celld_warden_recovery_probe_result 1 when the last cross-host recovery probe passed.\n")
+		b.WriteString("# TYPE celld_warden_recovery_probe_result gauge\n")
+		for _, n := range names {
+			fmt.Fprintf(&b, "celld_warden_recovery_probe_result{instance=%q} %d\n", n, boolGauge(w.recoveryProbeOK[n]))
+		}
+		b.WriteString("# HELP celld_warden_recovery_probe_timestamp_seconds When the cross-host recovery probe last ran.\n")
+		b.WriteString("# TYPE celld_warden_recovery_probe_timestamp_seconds gauge\n")
+		for _, n := range names {
+			fmt.Fprintf(&b, "celld_warden_recovery_probe_timestamp_seconds{instance=%q} %d\n", n, w.recoveryProbeAt[n].Unix())
+		}
+	}
 	if len(w.ociRunning) > 0 {
 		names := make([]string, 0, len(w.ociRunning))
 		for n := range w.ociRunning {

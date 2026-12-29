@@ -401,6 +401,12 @@ func (k *Keeper) Tick(sit Situation, now time.Time) {
 			k.st.Review = &r
 			k.tell(sit.Host, "selfcare_review", map[bool]string{true: "agrees", false: "differs"}[r.Agrees],
 				fmt.Sprintf("night=%s planned=%d installed=%d %s", r.Night, r.Planned, r.Installed, strings.Join(r.Differences, "; ")))
+			// A clean subsequent night with nothing left to install supersedes an older failed update record.
+			if r.Agrees && r.Planned == 0 && r.Installed == 0 && k.st.Update != nil && k.st.Update.Result == "failed" && k.st.Update.Night < r.Night {
+				oldNight := k.st.Update.Night
+				k.st.Update = nil
+				k.tell(sit.Host, "selfcare_update", "cleared", fmt.Sprintf("cleared stale failed update from night=%s after clean review night=%s", oldNight, r.Night))
+			}
 		} else if now.Before(end.Add(time.Duration(k.cfg.MaxScanAgeMin) * time.Minute)) {
 			return // keep the plan for a good scan from after the window, but not if there is none for hours
 		}

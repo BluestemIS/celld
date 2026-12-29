@@ -368,3 +368,31 @@ func TestReviewAfterHostWasOff(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+func TestStaleFailedUpdateClearedByCleanReview(t *testing.T) {
+	d := t.TempDir()
+	cfg := Config{ScanFile: filepath.Join(d, "scan"), StateFile: filepath.Join(d, "care.json"), WindowStart: "22:30", WindowEnd: "23:59"}
+	if err := cfg.defaults(); err != nil {
+		t.Fatal(err)
+	}
+	start, end := cfg.window(time.Date(2026, 12, 28, 12, 0, 0, 0, time.Local))
+	old := start.AddDate(0, 0, -5)
+	put := func(at time.Time) {
+		if err := os.WriteFile(cfg.ScanFile, []byte(host{at: at, boot: old, change: old}.text()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k := New(cfg, nil)
+	// Seed an older failed update from the previous night.
+	k.st.Update = &Attempt{Night: "2026-12-27", Result: "failed", Detail: "0 of 2 installed"}
+	put(start.Add(-15 * time.Minute))
+	k.Tick(Situation{Host: "node1"}, start.Add(-5*time.Minute))
+	if k.st.Update == nil {
+		t.Fatal("stale failed update should remain until a clean subsequent review")
+	}
+	put(end.Add(5 * time.Minute))
+	k.Tick(Situation{Host: "node1"}, end.Add(6*time.Minute))
+	if k.st.Update != nil {
+		t.Fatalf("expected stale failed update to be cleared after clean review, got %+v", k.st.Update)
+	}
+}

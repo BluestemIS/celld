@@ -483,6 +483,10 @@ func (w *Warden) probeOK(ctx context.Context, instance string) (bool, string) {
 	} else {
 		_, err = sensor.ProbeHTTP(ctx, rawURL, 3*time.Second)
 	}
+	w.mu.Lock()
+	w.recoveryProbeOK[instance] = err == nil
+	w.recoveryProbeAt[instance] = time.Now().UTC()
+	w.mu.Unlock()
 	if err != nil {
 		return false, fmt.Sprintf("external probe %s failed: %v", rawURL, err)
 	}

@@ -713,6 +713,7 @@ func TestCrossHostRecoveryProbeWaitsAndPasses(t *testing.T) {
 	// Once the external probe passes, the recovery closes cleanly.
 	probeOK.Store(true)
 	w.until("closed", "external probe ok")
+	waitMetric(t, w.env, `celld_warden_recovery_probe_result{instance="node1"} 1`)
 	w.did(nothing)
 }
 
@@ -732,6 +733,7 @@ func TestCrossHostRecoveryProbeFreezesOnTimeout(t *testing.T) {
 	w.say("rp2", true)
 
 	w.until(warden.Frozen, "external recovery probe did not pass in time")
+	waitMetric(t, w.env, `celld_warden_recovery_probe_result{instance="node1"} 0`)
 	w.did(nothing)
 }
 
