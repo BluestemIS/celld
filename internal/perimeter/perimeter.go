@@ -32,6 +32,8 @@ type Config struct {
 	Interfaces         []string       `yaml:"interfaces"`
 	DNSServer          string         `yaml:"dns_server"`
 	DNSQueryName       string         `yaml:"dns_query_name"`
+	BlockLedgerFile    string         `yaml:"block_ledger_file,omitempty"`
+	ProtectedTargets   []string       `yaml:"protected_targets,omitempty"`
 }
 
 func (c *Config) applyDefaults() {
@@ -69,6 +71,7 @@ type Sensor struct {
 	cfg    Config
 	nc     *nervous.Client
 	runner ProbeRunner
+	ledger *BlockLedger // nil when strictly read-only (block_ledger_file empty)
 
 	mu          sync.Mutex
 	pfUnknown   bool
@@ -82,13 +85,34 @@ func New(cfg Config, nc *nervous.Client, runner ProbeRunner) *Sensor {
 	if runner == nil {
 		runner = ExecProbe{PFStatusFile: cfg.PFStatusFile}
 	}
+	var ledger *BlockLedger
+	if cfg.BlockLedgerFile != "" {
+		pol, err := DefaultBlockPolicy(cfg.ProtectedTargets...)
+		if err != nil {
+			log.Printf("celld perimeter block policy invalid: %v", err)
+		} else if l, lerr := OpenBlockLedger(cfg.BlockLedgerFile, pol); lerr != nil {
+			log.Printf("celld perimeter block ledger disabled (%s): %v", cfg.BlockLedgerFile, lerr)
+		} else {
+			ledger = l
+		}
+	}
 	return &Sensor{
 		cfg:         cfg,
 		nc:          nc,
 		runner:      runner,
+		ledger:      ledger,
 		unhealthy:   make(map[string]bool),
 		lastSymptom: make(map[string]time.Time),
 	}
+}
+
+// ApplyBlock validates and persists a dynamic block request via BlockLedger.
+// Fails closed when the ledger is disabled or the broker connection is down.
+func (s *Sensor) ApplyBlock(req BlockRequest, brokerConnected bool) error {
+	if s.ledger == nil {
+		return fmt.Errorf("block ledger not configured on %s", s.cfg.Host)
+	}
+	return s.ledger.Apply(req, brokerConnected)
 }
 
 // Run polls immediately and then every PollIntervalSec until ctx is cancelled.
@@ -113,6 +137,13 @@ func (s *Sensor) Run(ctx context.Context) error {
 func (s *Sensor) PollOnce(ctx context.Context) Snapshot {
 	now := time.Now().UTC()
 	connected := s.nc != nil && s.nc.Connected()
+	if s.ledger != nil {
+		if expired, rerr := s.ledger.Reconcile(s.cfg.Host); rerr != nil {
+			log.Printf("celld perimeter block ledger reconcile error: %v", rerr)
+		} else if len(expired) > 0 {
+			log.Printf("celld perimeter expired %d block(s) owned by %s: %v", len(expired), s.cfg.Host, expired)
+		}
+	}
 	paused, safeIsland := false, false
 	if s.nc != nil {
 		p, _, perr := s.nc.IsPaused(ctx, s.cfg.Host)

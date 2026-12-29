@@ -112,6 +112,8 @@ type Config struct {
 	BudgetFile          string             `yaml:"budget_file"` // restarts and repair sessions so far
 	VerifyWaitSec       int                `yaml:"verify_wait_sec"`
 	DurabilityVerifySec int                `yaml:"durability_verify_sec"`
+	DependenciesFile    string             `yaml:"dependencies_file,omitempty"`
+	MaintenanceFile     string             `yaml:"maintenance_file,omitempty"`
 	Units               []UnitConfig       `yaml:"units"`
 	Dependencies        []DependencyConfig `yaml:"dependencies,omitempty"`
 	Apps                []AppConfig        `yaml:"apps,omitempty"`
@@ -142,8 +144,11 @@ type Cell struct {
 	metrics   *sensor.Metrics
 	care      *selfcare.Keeper
 	hands     executor.Hands
-	undo      *undo         // nil without self_care.snapshot
-	files     *gitops.Setup // nil without GitOps
+	undo      *undo                // nil without self_care.snapshot
+	files     *gitops.Setup        // nil without GitOps
+	deps      *DependencyInventory // nil without dependencies_file
+	hostDeps  []string             // upstreams from deps affecting cfg.Host
+	maintenance *MaintenanceSet    // nil without trusted keys
 	probeFn   func(ctx context.Context, url string, timeout time.Duration) (int, error)
 
 	mu                sync.Mutex
@@ -253,6 +258,25 @@ func New(cfg Config, nc *nervous.Client, sys sensor.SystemdRunner, exec executor
 		pendingDurability: make(map[string]*durabilityWatch),
 	}
 	c.files = files
+	if cfg.DependenciesFile != "" {
+		if inv, derr := LoadDependencyInventory(cfg.DependenciesFile); derr != nil {
+			log.Printf("celld dependency inventory disabled (%s): %v", cfg.DependenciesFile, derr)
+		} else {
+			c.deps = inv
+			c.hostDeps = inv.UpstreamsFor(cfg.Host)
+		}
+	}
+	if cfg.GitOps.TrustedKeysFile != "" {
+		if tk, terr := gitops.LoadTrustStore(cfg.GitOps.TrustedKeysFile); terr == nil {
+			ms := NewMaintenanceSet(tk)
+			if cfg.MaintenanceFile != "" {
+				if merr := ms.LoadFile(cfg.MaintenanceFile, time.Now().UTC()); merr != nil {
+					log.Printf("celld maintenance exceptions load skipped (%s): %v", cfg.MaintenanceFile, merr)
+				}
+			}
+			c.maintenance = ms
+		}
+	}
 	c.trials = filepath.Join(filepath.Dir(cfg.BudgetFile), "suggestions.json")
 	c.care = selfcare.New(cfg.SelfCare, c.audit)
 	c.hands = executor.Hands{Host: cfg.Host, Caller: exec}
@@ -625,9 +649,10 @@ func (c *Cell) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 		})
 	}
 
-	// 5-second Lateral Inhibition Lookaround for any upstream dependency.
-	if len(u.DependsOn) > 0 {
-		if inh, found := c.lookaroundInhibit(ctx, u.DependsOn); found {
+	// 5-second Lateral Inhibition Lookaround for any upstream dependency (unit + inventory).
+	deps := c.effectiveDepends(u)
+	if len(deps) > 0 {
+		if inh, found := c.lookaroundInhibit(ctx, deps); found {
 			c.mu.Lock()
 			c.inhibitedNow[u.Name] = true
 			if inh.IncidentID != "" {
@@ -701,6 +726,20 @@ func (c *Cell) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 
 	c.failing(ctx, u.Name)
 	if ctx.Err() != nil {
+		return
+	}
+
+	// Signed, time-bounded maintenance exceptions (P2 / T08). Never suppresses observation or security visibility.
+	if c.maintenance != nil && c.maintenance.IsSuppressed(c.cfg.Host, u.Name, "restart_unit", time.Now().UTC()) {
+		c.excused(u.Name)
+		c.audit(protocol.AuditEvent{
+			Event:      "maintenance_suppressed",
+			IncidentID: incID,
+			Unit:       u.Name,
+			Action:     "stand_down",
+			Result:     "suppressed",
+			Detail:     "active signed maintenance exception for restart_unit",
+		})
 		return
 	}
 

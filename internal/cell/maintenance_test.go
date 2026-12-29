@@ -3,6 +3,7 @@ package cell
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -48,5 +49,28 @@ func TestMaintenanceSetWiring(t *testing.T) {
 	ms.Revoke("exc-live-1")
 	if ms.IsSuppressed("db1", "database.service", "restart_unit", now.Add(time.Minute)) {
 		t.Fatal("revoked exception must stop suppressing immediately")
+	}
+
+	// Verify SaveFile / LoadFile round-trip and automatic expiry drop.
+	exc2, err := signer.SignMaintenanceException("exc-live-2", "web1", "nginx.service", []string{"restart_unit"}, "reload", 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.Add(exc2, now); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "maint.json")
+	if err := ms.SaveFile(path); err != nil {
+		t.Fatal(err)
+	}
+	ms2 := NewMaintenanceSet(keys)
+	if err := ms2.LoadFile(path, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if !ms2.IsSuppressed("web1", "nginx.service", "restart_unit", now.Add(time.Minute)) {
+		t.Fatal("expected loaded exception to suppress matching action")
+	}
+	if ms2.IsSuppressed("web1", "nginx.service", "restart_unit", now.Add(6*time.Minute)) {
+		t.Fatal("expired exception must stop suppressing")
 	}
 }

@@ -115,3 +115,25 @@ func TestPerimeterRestartReconcile(t *testing.T) {
 		t.Fatal("expected operator entry 198.51.100.7/32 to survive restart")
 	}
 }
+
+func TestSensorBlockLedgerWiring(t *testing.T) {
+	// Unconfigured sensor fails closed on ApplyBlock.
+	ro := New(Config{Host: "firewall"}, nil, &pfProbe{})
+	if err := ro.ApplyBlock(BlockRequest{RequestID: "r1", Target: "203.0.113.5", Owner: "firewall", TTL: time.Minute}, true); err == nil {
+		t.Fatal("expected read-only sensor without block_ledger_file to refuse ApplyBlock")
+	}
+
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	s := New(Config{Host: "firewall", BlockLedgerFile: path}, nil, &pfProbe{})
+	if err := s.ApplyBlock(BlockRequest{RequestID: "r2", Target: "203.0.113.6", Owner: "firewall", TTL: time.Minute}, false); err == nil {
+		t.Fatal("expected disconnected broker to refuse ApplyBlock")
+	}
+	if err := s.ApplyBlock(BlockRequest{RequestID: "r3", Target: "203.0.113.7", Owner: "firewall", TTL: time.Minute}, true); err != nil {
+		t.Fatalf("ApplyBlock failed: %v", err)
+	}
+	s.ledger.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	s.PollOnce(t.Context())
+	if _, ok := s.ledger.entries["203.0.113.7/32"]; ok {
+		t.Fatal("expected PollOnce to reconcile expired entry")
+	}
+}
