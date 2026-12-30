@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/cell"
-	"celld/internal/executor"
-	"celld/internal/executor/exectest"
-	"celld/internal/selfcare"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/node"
+	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/executor/exectest"
+	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
 
-// guest is a container with a real cell and a real executor. Its packages and its service are only pretended.
+// guest is a container with a real node and a real executor. Its packages and its service are only pretended.
 type guest struct {
 	t        *testing.T
 	w        *world
@@ -29,7 +29,7 @@ type guest struct {
 	install  func() error
 	mu       sync.Mutex // the Warden stops and starts the guest from goroutines of its own
 	end      func()
-	saved    []byte        // the state of the cell in the snapshot
+	saved    []byte        // the state of the node in the snapshot
 	patience time.Duration // for an answer of the Warden, 0 is the default
 }
 
@@ -58,9 +58,9 @@ func (g *guest) boot() {
 		SelfUpdate: &executor.UpdatePolicy{WindowStart: "00:00", WindowEnd: "23:54"}, AllowUnits: []executor.UnitPolicy{{Name: "app.service"}}}
 	_ = os.MkdirAll(g.dir+"/exec", 0o700)
 	x := exectest.Start(g.t, units, g.w.env.connectAs(g.t, "node1", "execd", authority.Enforce), g, nil)
-	c := cell.New(cell.Config{Host: "node1", Hypervisor: "hv2", PollIntervalSec: 1, LookaroundSec: 1, BudgetFile: g.dir + "/budgets.json", MetricsFile: g.dir + "/cell.prom",
-		Units:    []cell.UnitConfig{{Name: "app.service"}},
-		Undo:     cell.UndoConfig{KeyFile: g.w.env.privKeys["node1"], TrustedKeysFile: g.w.env.trustFile, Wait: g.patience},
+	c := node.New(node.Config{Host: "node1", Hypervisor: "hv2", PollIntervalSec: 1, LookaroundSec: 1, BudgetFile: g.dir + "/budgets.json", MetricsFile: g.dir + "/node.prom",
+		Units:    []node.UnitConfig{{Name: "app.service"}},
+		Undo:     node.UndoConfig{KeyFile: g.w.env.privKeys["node1"], TrustedKeysFile: g.w.env.trustFile, Wait: g.patience},
 		SelfCare: selfcare.Config{ScanFile: g.dir + "/scan", StateFile: g.dir + "/care", WindowStart: "00:00", WindowEnd: "23:54", Act: true, Snapshot: true, LookSec: 1}}, g.w.env.connectAs(g.t, "node1", "serve", authority.Enforce), g, x)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -89,7 +89,7 @@ func (g *guest) wait(what string, cond func() bool) {
 	for end := time.Now().Add(45 * time.Second); !cond(); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(end) {
 			s, why := state(g.w.dir, "node1")
-			g.t.Fatalf("%s: not in time. Recovery %s (%s). Cell: %s", what, s, why, g.care())
+			g.t.Fatalf("%s: not in time. Recovery %s (%s). Node: %s", what, s, why, g.care())
 		}
 	}
 }
@@ -129,7 +129,7 @@ func (g *guest) result(want string) func() bool {
 
 func (g *guest) settled() {
 	g.t.Helper()
-	g.wait("the Warden has closed the recovery and the cell owes nothing", func() bool {
+	g.wait("the Warden has closed the recovery and the node owes nothing", func() bool {
 		s, _ := state(g.w.dir, "node1")
 		return s == "closed" && !strings.Contains(g.care(), `"owed"`)
 	})
@@ -190,7 +190,7 @@ func TestUpdateWithSnapshot(t *testing.T) {
 			t.Errorf("%d updates without a snapshot. %s", g.updates.Load(), g.care())
 		}
 	})
-	t.Run("the cell is restarted during the update", func(t *testing.T) {
+	t.Run("the node is restarted during the update", func(t *testing.T) {
 		g := newGuest(t)
 		inside, goOn := make(chan struct{}), make(chan struct{})
 		g.install = func() error { close(inside); <-goOn; g.scan(); return nil }

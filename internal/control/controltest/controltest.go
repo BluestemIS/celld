@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"celld/internal/control"
+	"github.com/BluestemIS/rhizod/internal/control"
 	"gopkg.in/yaml.v3"
 )
 

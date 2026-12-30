@@ -158,7 +158,7 @@ func TestForget(t *testing.T) {
 func TestMetricsWithoutUse(t *testing.T) {
 	usable := func(l *Ledger, want string) {
 		t.Helper()
-		if m := l.Metrics("ai"); !strings.HasSuffix(m, `celld_budget_usable{role="ai"} `+want+"\n") {
+		if m := l.Metrics("ai"); !strings.HasSuffix(m, `rhizod_budget_usable{role="ai"} `+want+"\n") {
 			t.Errorf("want %s: %s", want, m)
 		}
 	}

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"celld/internal/authority"
-	"celld/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/journal"
 )
 
 type fakeMesh struct {
@@ -38,16 +38,16 @@ func TestMetricsShowMeshAndPauseSwitch(t *testing.T) {
 			}
 		}
 	}
-	check("celld_execd_nats_connected 1", `celld_control_usable{role="execd"} 1`)
+	check("rhizod_execd_nats_connected 1", `rhizod_control_usable{role="execd"} 1`)
 	m.connected = false
-	check("celld_execd_nats_connected 0", `celld_control_usable{role="execd"} 1`)
+	check("rhizod_execd_nats_connected 0", `rhizod_control_usable{role="execd"} 1`)
 	m.connected, m.control = true, errors.New("damaged")
-	check("celld_execd_nats_connected 1", `celld_control_usable{role="execd"} 0`)
+	check("rhizod_execd_nats_connected 1", `rhizod_control_usable{role="execd"} 0`)
 
 	alone, err := NewServer(Config{Host: "node1", AllowedUIDs: []uint32{1}}, Deps{Gate: authority.New("execd", authority.Observe)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv = alone
-	check("celld_execd_nats_connected 0")
+	check("rhizod_execd_nats_connected 0")
 }

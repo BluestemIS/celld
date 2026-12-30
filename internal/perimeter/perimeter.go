@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/durable"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 // Config configures the strictly read-only FreeBSD perimeter sensor.
@@ -89,9 +89,9 @@ func New(cfg Config, nc *nervous.Client, runner ProbeRunner) *Sensor {
 	if cfg.BlockLedgerFile != "" {
 		pol, err := DefaultBlockPolicy(cfg.ProtectedTargets...)
 		if err != nil {
-			log.Printf("celld perimeter block policy invalid: %v", err)
+			log.Printf("rhizod perimeter block policy invalid: %v", err)
 		} else if l, lerr := OpenBlockLedger(cfg.BlockLedgerFile, pol); lerr != nil {
-			log.Printf("celld perimeter block ledger disabled (%s): %v", cfg.BlockLedgerFile, lerr)
+			log.Printf("rhizod perimeter block ledger disabled (%s): %v", cfg.BlockLedgerFile, lerr)
 		} else {
 			ledger = l
 		}
@@ -117,7 +117,7 @@ func (s *Sensor) ApplyBlock(req BlockRequest, brokerConnected bool) error {
 
 // Run polls immediately and then every PollIntervalSec until ctx is cancelled.
 func (s *Sensor) Run(ctx context.Context) error {
-	log.Printf("celld perimeter running host=%s pf=%v services=%v interfaces=%v dns=%s",
+	log.Printf("rhizod perimeter running host=%s pf=%v services=%v interfaces=%v dns=%s",
 		s.cfg.Host, s.cfg.CheckPF, s.cfg.Services, s.cfg.Interfaces, s.cfg.DNSServer)
 	s.PollOnce(ctx)
 	tk := time.NewTicker(time.Duration(s.cfg.PollIntervalSec) * time.Second)
@@ -139,9 +139,9 @@ func (s *Sensor) PollOnce(ctx context.Context) Snapshot {
 	connected := s.nc != nil && s.nc.Connected()
 	if s.ledger != nil {
 		if expired, rerr := s.ledger.Reconcile(s.cfg.Host); rerr != nil {
-			log.Printf("celld perimeter block ledger reconcile error: %v", rerr)
+			log.Printf("rhizod perimeter block ledger reconcile error: %v", rerr)
 		} else if len(expired) > 0 {
-			log.Printf("celld perimeter expired %d block(s) owned by %s: %v", len(expired), s.cfg.Host, expired)
+			log.Printf("rhizod perimeter expired %d block(s) owned by %s: %v", len(expired), s.cfg.Host, expired)
 		}
 	}
 	paused, safeIsland := false, false
@@ -230,7 +230,7 @@ func (s *Sensor) PollOnce(ctx context.Context) Snapshot {
 		})
 	}
 	if err := s.flushMetrics(connected, snap); err != nil {
-		log.Printf("celld perimeter: flush metrics failed: %v", err)
+		log.Printf("rhizod perimeter: flush metrics failed: %v", err)
 	}
 	return snap
 }
@@ -242,9 +242,9 @@ func (s *Sensor) notePF(pf PFStatus) {
 	s.pfUnknown = pf.Unknown
 	s.mu.Unlock()
 	if changed && pf.Unknown {
-		log.Printf("celld perimeter: the status of pf is unknown: %s", pf.Detail)
+		log.Printf("rhizod perimeter: the status of pf is unknown: %s", pf.Detail)
 	} else if changed {
-		log.Printf("celld perimeter: the status of pf is known again: %s", pf.Detail)
+		log.Printf("rhizod perimeter: the status of pf is known again: %s", pf.Detail)
 	}
 }
 
@@ -302,25 +302,25 @@ func (s *Sensor) flushMetrics(connected bool, snap Snapshot) error {
 		return nil
 	}
 	var b strings.Builder
-	b.WriteString("# HELP celld_perimeter_up Always 1 when celld perimeter sensor is running.\n")
-	b.WriteString("# TYPE celld_perimeter_up gauge\n")
-	b.WriteString("celld_perimeter_up 1\n")
-	b.WriteString("# HELP celld_perimeter_nats_connected 1 when connected to NATS JetStream over mTLS.\n")
-	b.WriteString("# TYPE celld_perimeter_nats_connected gauge\n")
-	fmt.Fprintf(&b, "celld_perimeter_nats_connected %d\n", boolGauge(connected))
+	b.WriteString("# HELP rhizod_perimeter_up Always 1 when rhizod perimeter sensor is running.\n")
+	b.WriteString("# TYPE rhizod_perimeter_up gauge\n")
+	b.WriteString("rhizod_perimeter_up 1\n")
+	b.WriteString("# HELP rhizod_perimeter_nats_connected 1 when connected to NATS JetStream over mTLS.\n")
+	b.WriteString("# TYPE rhizod_perimeter_nats_connected gauge\n")
+	fmt.Fprintf(&b, "rhizod_perimeter_nats_connected %d\n", boolGauge(connected))
 
 	if s.cfg.CheckPF {
-		b.WriteString("# HELP celld_perimeter_pf_known 0 if the sensor cannot tell whether PF is enabled. The next two series are then missing.\n")
-		b.WriteString("# TYPE celld_perimeter_pf_known gauge\n")
-		fmt.Fprintf(&b, "celld_perimeter_pf_known %d\n", boolGauge(!snap.PFUnknown))
+		b.WriteString("# HELP rhizod_perimeter_pf_known 0 if the sensor cannot tell whether PF is enabled. The next two series are then missing.\n")
+		b.WriteString("# TYPE rhizod_perimeter_pf_known gauge\n")
+		fmt.Fprintf(&b, "rhizod_perimeter_pf_known %d\n", boolGauge(!snap.PFUnknown))
 	}
 	if s.cfg.CheckPF && !snap.PFUnknown {
-		b.WriteString("# HELP celld_perimeter_pf_enabled 1 when PF packet filter is enabled.\n")
-		b.WriteString("# TYPE celld_perimeter_pf_enabled gauge\n")
-		fmt.Fprintf(&b, "celld_perimeter_pf_enabled %d\n", boolGauge(snap.PFEnabled))
-		b.WriteString("# HELP celld_perimeter_pf_states Current PF state table entry count.\n")
-		b.WriteString("# TYPE celld_perimeter_pf_states gauge\n")
-		fmt.Fprintf(&b, "celld_perimeter_pf_states %d\n", snap.PFStates)
+		b.WriteString("# HELP rhizod_perimeter_pf_enabled 1 when PF packet filter is enabled.\n")
+		b.WriteString("# TYPE rhizod_perimeter_pf_enabled gauge\n")
+		fmt.Fprintf(&b, "rhizod_perimeter_pf_enabled %d\n", boolGauge(snap.PFEnabled))
+		b.WriteString("# HELP rhizod_perimeter_pf_states Current PF state table entry count.\n")
+		b.WriteString("# TYPE rhizod_perimeter_pf_states gauge\n")
+		fmt.Fprintf(&b, "rhizod_perimeter_pf_states %d\n", snap.PFStates)
 	}
 	if len(snap.Services) > 0 {
 		keys := make([]string, 0, len(snap.Services))
@@ -328,10 +328,10 @@ func (s *Sensor) flushMetrics(connected bool, snap Snapshot) error {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		b.WriteString("# HELP celld_perimeter_service_running 1 when perimeter service status exits 0.\n")
-		b.WriteString("# TYPE celld_perimeter_service_running gauge\n")
+		b.WriteString("# HELP rhizod_perimeter_service_running 1 when perimeter service status exits 0.\n")
+		b.WriteString("# TYPE rhizod_perimeter_service_running gauge\n")
 		for _, k := range keys {
-			fmt.Fprintf(&b, "celld_perimeter_service_running{service=%q} %d\n", k, boolGauge(snap.Services[k]))
+			fmt.Fprintf(&b, "rhizod_perimeter_service_running{service=%q} %d\n", k, boolGauge(snap.Services[k]))
 		}
 	}
 	if len(snap.Interfaces) > 0 {
@@ -340,16 +340,16 @@ func (s *Sensor) flushMetrics(connected bool, snap Snapshot) error {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		b.WriteString("# HELP celld_perimeter_iface_up 1 when interface is UP, RUNNING, and link active.\n")
-		b.WriteString("# TYPE celld_perimeter_iface_up gauge\n")
+		b.WriteString("# HELP rhizod_perimeter_iface_up 1 when interface is UP, RUNNING, and link active.\n")
+		b.WriteString("# TYPE rhizod_perimeter_iface_up gauge\n")
 		for _, k := range keys {
-			fmt.Fprintf(&b, "celld_perimeter_iface_up{iface=%q} %d\n", k, boolGauge(snap.Interfaces[k]))
+			fmt.Fprintf(&b, "rhizod_perimeter_iface_up{iface=%q} %d\n", k, boolGauge(snap.Interfaces[k]))
 		}
 	}
 	if s.cfg.DNSServer != "" && s.cfg.DNSQueryName != "" {
-		b.WriteString("# HELP celld_perimeter_dns_ok 1 when DNS probe against local resolver succeeds.\n")
-		b.WriteString("# TYPE celld_perimeter_dns_ok gauge\n")
-		fmt.Fprintf(&b, "celld_perimeter_dns_ok %d\n", boolGauge(snap.DNSOK))
+		b.WriteString("# HELP rhizod_perimeter_dns_ok 1 when DNS probe against local resolver succeeds.\n")
+		b.WriteString("# TYPE rhizod_perimeter_dns_ok gauge\n")
+		fmt.Fprintf(&b, "rhizod_perimeter_dns_ok %d\n", boolGauge(snap.DNSOK))
 	}
 
 	if err := os.MkdirAll(filepath.Dir(s.cfg.MetricsFile), 0o755); err != nil {

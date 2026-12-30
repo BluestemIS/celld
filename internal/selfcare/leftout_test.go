@@ -28,7 +28,7 @@ func TestLeftOutIsNoReasonToGoBack(t *testing.T) {
 	for name, change := range map[string]func(*nightly){
 		"no answer": func(n *nightly) { n.k.End("node1", NoAnswer, errors.New("no answer"), end) },
 		"old state": func(n *nightly) { n.k.End("node1", Installed, nil, end); n.k.st.Update.Clean = false },
-		"cell restarted": func(n *nightly) {
+		"node restarted": func(n *nightly) {
 			n.k.st.Update.HasSnapshot = true
 			n.k.keep()
 			n.start()
@@ -156,7 +156,7 @@ func TestScanThatHadBegunBefore(t *testing.T) {
 	n.result(Failed, "no new package scan")
 }
 
-// The unit of the installer starts the scan as its last act, before the cell hears of the end, and a scan has whole seconds.
+// The unit of the installer starts the scan as its last act, before the node hears of the end, and a scan has whole seconds.
 func TestScanThatTheInstallerStarted(t *testing.T) {
 	at, end := night.Add(5*time.Minute), night.Add(10*time.Minute).Add(527*time.Millisecond)
 	for name, c := range map[string]struct {

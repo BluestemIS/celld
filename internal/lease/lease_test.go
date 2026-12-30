@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/journal"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // memStore behaves like the brokers: one revision counter, conditional writes.
@@ -81,7 +81,7 @@ const ttl = 300 * time.Millisecond
 
 var bg = context.Background()
 
-// program is one celld process. Processes of the same host share dir.
+// program is one rhizod process. Processes of the same host share dir.
 func program(st Store, dir, owner string, settled func(context.Context, Work) (string, error)) *Manager {
 	return NewManager(st, Config{Owner: owner, Dir: dir, TTL: ttl, Settled: settled})
 }
@@ -704,13 +704,13 @@ func TestMovedJournalDoesNotFreeRunningWork(t *testing.T) {
 	st, dir := newStore(), t.TempDir()
 	still, asked := errors.New("systemd job 7 is running"), 0
 	m := program(st, dir, "node1", func(_ context.Context, w Work) (string, error) {
-		if asked++; w.Op != "update" || w.Target != "celld-update.service" {
+		if asked++; w.Op != "update" || w.Target != "rhizod-update.service" {
 			t.Errorf("asked about %+v", w)
 		}
 		return "active", still
 	})
 	if err := m.writeFence("host.node1", fence{Epoch: 1, ID: "update-1",
-		Open: &Work{ID: protocol.NewIncidentID(), Epoch: 1, Op: "update", Target: "celld-update.service", Since: time.Now().UTC()}}); err != nil {
+		Open: &Work{ID: protocol.NewIncidentID(), Epoch: 1, Op: "update", Target: "rhizod-update.service", Since: time.Now().UTC()}}); err != nil {
 		t.Fatal(err)
 	}
 	r := m.Resource("host.node1")

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"celld/internal/durable"
-	"celld/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/envelope"
 )
 
 // usedApproval is the newest approval that was used for a file.
@@ -23,7 +23,7 @@ type usedApproval struct {
 	PeerUndo   bool  `json:"peer_undo,omitempty"`
 }
 
-// approvals remembers on disk which approvals were used, by local path. Without it a cell could keep an
+// approvals remembers on disk which approvals were used, by local path. Without it a node could keep an
 // approval and put an older version of a file back while that approval has not expired.
 type approvals struct {
 	path string

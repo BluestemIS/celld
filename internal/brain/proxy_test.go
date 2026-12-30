@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 const providerKey = "sk-or-v1-parentkeyabcdef123456"
@@ -140,11 +140,11 @@ func TestSessionCannotFindTheProviderKey(t *testing.T) {
 	}
 }
 
-// The real Pi has to accept the proxy, for both kinds of model. CELLD_TEST_PI names the program.
+// The real Pi has to accept the proxy, for both kinds of model. RHIZOD_TEST_PI names the program.
 func TestRealPiThroughTheProxy(t *testing.T) {
-	pi := os.Getenv("CELLD_TEST_PI")
+	pi := os.Getenv("RHIZOD_TEST_PI")
 	if pi == "" {
-		t.Skip("CELLD_TEST_PI is not set")
+		t.Skip("RHIZOD_TEST_PI is not set")
 	}
 	if _, err := exec.LookPath(pi); err != nil {
 		t.Fatal(err)

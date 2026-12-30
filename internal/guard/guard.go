@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Decision is returned on stdout by `celld guard`.
+// Decision is returned on stdout by `rhizod guard`.
 type Decision struct {
 	Decision string `json:"decision,omitempty"`
 	Reason   string `json:"reason,omitempty"`
@@ -24,13 +24,13 @@ var (
 		"/.claude.json",
 		"/.git-credentials",
 		"/.netrc",
-		"/etc/celld/tls/",
+		"/etc/rhizod/tls/",
 		"/etc/shadow",
 		"/root/",
 		"/environ",
 	}
 
-	secretTextRe = regexp.MustCompile(`(?i)/etc/celld/tls|\.ssh\b|\.ansible\b|vault_|/environ\b|\.hermes|\.env\b|\.claude\b|/etc/shadow|hostvars|\bid_(rsa|ed25519)\b`)
+	secretTextRe = regexp.MustCompile(`(?i)/etc/rhizod/tls|\.ssh\b|\.ansible\b|vault_|/environ\b|\.hermes|\.env\b|\.claude\b|/etc/shadow|hostvars|\bid_(rsa|ed25519)\b`)
 
 	destructiveRules = []struct {
 		re  *regexp.Regexp
@@ -352,7 +352,7 @@ func EvaluateToolPayload(tool string, input map[string]any, cwd, repo, mode stri
 	for _, k := range []string{"path", "file_path"} {
 		// Pi removes a leading @, so the path checked here would not be the path that is used.
 		if p, _ := input[k].(string); strings.HasPrefix(p, "@") || strings.HasPrefix(p, "file:") {
-			return Decision{Decision: "block", Reason: "celld guard: write the path without a prefix"}
+			return Decision{Decision: "block", Reason: "rhizod guard: write the path without a prefix"}
 		}
 	}
 	switch tool {
@@ -366,7 +366,7 @@ func EvaluateToolPayload(tool string, input map[string]any, cwd, repo, mode stri
 			}
 		}
 		if why := CheckCommand(cmd, cwd, repo); why != "" {
-			return Decision{Decision: "block", Reason: "celld guard: " + why}
+			return Decision{Decision: "block", Reason: "rhizod guard: " + why}
 		}
 	case "read_file", "read", "Read", "search_files", "grep", "Grep", "glob", "Glob":
 		p, _ := input["path"].(string)
@@ -374,24 +374,24 @@ func EvaluateToolPayload(tool string, input map[string]any, cwd, repo, mode stri
 			p, _ = input["file_path"].(string)
 		}
 		if why := CheckPath(p, cwd, repo, false, allowedWrites...); why != "" {
-			return Decision{Decision: "block", Reason: "celld guard: " + why}
+			return Decision{Decision: "block", Reason: "rhizod guard: " + why}
 		}
 	case "write_file", "write", "Write", "edit", "Edit", "patch":
 		if mode == "chat" {
-			return Decision{Decision: "block", Reason: "celld guard: chat mode is read-only"}
+			return Decision{Decision: "block", Reason: "rhizod guard: chat mode is read-only"}
 		}
 		p, _ := input["path"].(string)
 		if p == "" {
 			p, _ = input["file_path"].(string)
 		}
 		if why := CheckPath(p, cwd, repo, true, allowedWrites...); why != "" {
-			return Decision{Decision: "block", Reason: "celld guard: " + why}
+			return Decision{Decision: "block", Reason: "rhizod guard: " + why}
 		}
 	default:
 		if tool == "" {
-			return Decision{Decision: "block", Reason: "celld guard: missing tool name"}
+			return Decision{Decision: "block", Reason: "rhizod guard: missing tool name"}
 		}
-		return Decision{Decision: "block", Reason: "celld guard: tool not allowed: " + tool}
+		return Decision{Decision: "block", Reason: "rhizod guard: tool not allowed: " + tool}
 	}
 	return Decision{}
 }

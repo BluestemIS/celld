@@ -18,13 +18,13 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/protocol"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/nats-io/nats.go"
 )
 
 const (
-	Header  = "Celld-Envelope"
+	Header  = "Rhizod-Envelope"
 	Version = 1
 
 	// TTL is the longest life of a message. A receiver refuses a longer one.
@@ -37,7 +37,7 @@ const (
 
 // Roles, as in the identities of the mesh.
 const (
-	Cell     = "cell"
+	Node     = "node"
 	Warden   = "warden"
 	Steward  = "steward"
 	Reviewer = "reviewer"
@@ -75,15 +75,15 @@ const (
 )
 
 var kinds = map[string]kind{
-	SnapshotRequest: {role: Cell, max: 8 << 10, subjects: []string{"mesh.host.{from}.warden.snapshot_req"}},
+	SnapshotRequest: {role: Node, max: 8 << 10, subjects: []string{"mesh.host.{from}.warden.snapshot_req"}},
 	SnapshotGrant:   {role: Warden, max: 8 << 10, subjects: []string{"mesh.host.{from}.warden.grant.*"}},
-	BootVerified:    {role: Cell, max: 8 << 10, subjects: []string{"mesh.host.{from}.warden.boot_verified"}},
-	Proposal:        {role: Cell, max: 256 << 10, subjects: []string{"mesh.proposals.{from}.submit"}, secrets: refuse},
-	Undo:            {role: Cell, max: 4 << 10, subjects: []string{"mesh.proposals.{from}.submit"}}, // the brokers allow it already
+	BootVerified:    {role: Node, max: 8 << 10, subjects: []string{"mesh.host.{from}.warden.boot_verified"}},
+	Proposal:        {role: Node, max: 256 << 10, subjects: []string{"mesh.proposals.{from}.submit"}, secrets: refuse},
+	Undo:            {role: Node, max: 4 << 10, subjects: []string{"mesh.proposals.{from}.submit"}}, // the brokers allow it already
 	Review:          {role: Steward, max: 264 << 10, subjects: []string{"mesh.proposals.review.*"}, secrets: refuse},
 	Verdict:         {role: Reviewer, max: 64 << 10, subjects: []string{"mesh.proposals.{from}.verdict"}, secrets: refuse},
 	Result:          {role: Steward, max: 64 << 10, subjects: []string{"mesh.proposals.result.*"}},
-	Pull:            {role: Cell, max: 4 << 10, subjects: []string{"mesh.proposals.{from}.pull"}},
+	Pull:            {role: Node, max: 4 << 10, subjects: []string{"mesh.proposals.{from}.pull"}},
 	State:           {role: Steward, max: 900 << 10, ordered: true, subjects: []string{"mesh.proposals.state.*", "mesh.pull.*.*"}, secrets: exact},
 }
 
@@ -136,7 +136,7 @@ func Canonical(purpose string, fields ...string) []byte {
 }
 
 func (e Envelope) signed(body []byte) []byte {
-	return Canonical("celld/envelope", strconv.Itoa(e.V), e.Type, e.ID, e.From, e.Role, e.Subject,
+	return Canonical("rhizod/envelope", strconv.Itoa(e.V), e.Type, e.ID, e.From, e.Role, e.Subject,
 		strconv.FormatInt(e.Issued, 10), strconv.FormatInt(e.Expires, 10), string(body))
 }
 

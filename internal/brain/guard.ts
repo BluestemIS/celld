@@ -1,4 +1,4 @@
-// Written by celld for each AI session. It asks "celld guard" before each tool call and blocks when it gets no clear answer.
+// Written by rhizod for each AI session. It asks "rhizod guard" before each tool call and blocks when it gets no clear answer.
 import { spawnSync } from "node:child_process";
 
 const command = __COMMAND__;
@@ -10,9 +10,9 @@ export default function (pi: any) {
     try {
       const answer = JSON.parse(res.stdout);
       if (!res.error && res.status === 0 && answer.decision === "allow") return undefined;
-      return { block: true, reason: answer.reason || "celld guard: no reason given" };
+      return { block: true, reason: answer.reason || "rhizod guard: no reason given" };
     } catch {
-      return { block: true, reason: `celld guard: failed (status=${res.status}, ${res.error?.message ?? "no answer"})` };
+      return { block: true, reason: `rhizod guard: failed (status=${res.status}, ${res.error?.message ?? "no answer"})` };
     }
   });
 }

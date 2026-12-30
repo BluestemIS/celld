@@ -1,0 +1,16 @@
+# Install as /etc/systemd/system/rhizod-update.service. rhizod-execd starts it in the maintenance window (self_update).
+# A unit of its own, so that it goes on when rhizod restarts. Do not enable it.
+[Unit]
+Description=Updates of this host, started by rhizod
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Never kill a package manager at work.
+TimeoutStartSec=infinity
+Environment=LC_ALL=C.UTF-8
+ExecStart=-/usr/bin/dnf -q makecache --refresh
+ExecStart=/usr/bin/dnf -y upgrade
+# A new scan, also after a failure: it tells the node what is installed. Name your scan unit here.
+ExecStopPost=-/usr/bin/systemctl start --no-block package-scan.service

@@ -8,12 +8,12 @@ import (
 
 	"github.com/nats-io/nats.go"
 
-	"celld/internal/envelope"
-	"celld/internal/gitops"
-	"celld/internal/warden"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/gitops"
+	"github.com/BluestemIS/rhizod/internal/warden"
 )
 
-// asking is a guest with a cell that waits six seconds for the Warden, longer than the lease of a lost Warden lasts, and asks again ten seconds later.
+// asking is a guest with a node that waits six seconds for the Warden, longer than the lease of a lost Warden lasts, and asks again ten seconds later.
 type asking struct {
 	*guest
 	mu   sync.Mutex
@@ -49,7 +49,7 @@ func (a *asking) asked(n int) {
 
 func (a *asking) refused() {
 	a.t.Helper()
-	a.wait("the cell gives up the request", func() bool { return strings.Contains(a.care(), `"owed"`) })
+	a.wait("the node gives up the request", func() bool { return strings.Contains(a.care(), `"owed"`) })
 }
 
 func (a *asking) snapshots() int {
@@ -59,7 +59,7 @@ func (a *asking) snapshots() int {
 }
 
 // good waits for the end of the night: one update, nothing open and no rollback. No request has two snapshots. There can be
-// more than least, because the executor refuses while the Warden still has its lease after the answer. Then the cell asks
+// more than least, because the executor refuses while the Warden still has its lease after the answer. Then the node asks
 // again.
 func (a *asking) good(least int) {
 	a.t.Helper()
@@ -135,7 +135,7 @@ func TestWardenRestartsDuringRequest(t *testing.T) {
 	a.good(1)
 }
 
-// The snapshot takes longer than the cell waits. The cell reports while it is being made, and that must not be the end
+// The snapshot takes longer than the node waits. The node reports while it is being made, and that must not be the end
 // of its reports: the Warden would go back to this snapshot later.
 func TestSlowSnapshot(t *testing.T) {
 	a := newAsking(t)
@@ -170,7 +170,7 @@ func TestLateRequest(t *testing.T) {
 	a.good(1)
 }
 
-// A yes to the first request arrives while the cell waits for the answer to the second.
+// A yes to the first request arrives while the node waits for the answer to the second.
 func TestLateAnswer(t *testing.T) {
 	a := newAsking(t)
 	a.boot()
@@ -190,7 +190,7 @@ func TestLateAnswer(t *testing.T) {
 	if old.RequestID == next.RequestID {
 		t.Fatal("the same request")
 	}
-	for _, subject := range []string{old.RequestID, next.RequestID} { // also where the cell listens for the second
+	for _, subject := range []string{old.RequestID, next.RequestID} { // also where the node listens for the second
 		m, err := envelope.NewSigner("hv2", envelope.Warden, key).Seal(envelope.SnapshotGrant, warden.SnapshotGrantSubject("hv2", subject),
 			warden.SnapshotGrant{RequestID: old.RequestID, Hypervisor: "hv2", Instance: "node1", Approved: true, State: warden.Armed, Timestamp: time.Now().UTC()})
 		if err != nil {

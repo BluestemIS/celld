@@ -18,13 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/broker"
-	"celld/internal/control"
-	"celld/internal/control/controltest"
-	"celld/internal/nervous"
-	"celld/internal/perimeter"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/perimeter"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 )
 
@@ -171,7 +171,7 @@ func TestPerimeterHealthyAndMetrics(t *testing.T) {
 	fwNC := connectAs(t, url, caFile, certs["firewall.mesh.example"], "firewall")
 	monNC := connectAs(t, url, caFile, certs["mgmt1.mesh.example"], "mgmt1")
 
-	metricsFile := filepath.Join(t.TempDir(), "celld_perimeter.prom")
+	metricsFile := filepath.Join(t.TempDir(), "rhizod_perimeter.prom")
 	probe := &fakeProbe{
 		pf:     perimeter.PFStatus{Enabled: true, States: 420, Detail: "enabled (states=420)"},
 		svcs:   map[string]bool{"unbound": true, "nsd": true},
@@ -214,12 +214,12 @@ func TestPerimeterHealthyAndMetrics(t *testing.T) {
 	}
 	ms := string(raw)
 	for _, want := range []string{
-		`celld_perimeter_up 1`,
-		`celld_perimeter_pf_enabled 1`,
-		`celld_perimeter_pf_states 420`,
-		`celld_perimeter_service_running{service="unbound"} 1`,
-		`celld_perimeter_iface_up{iface="em1"} 1`,
-		`celld_perimeter_dns_ok 1`,
+		`rhizod_perimeter_up 1`,
+		`rhizod_perimeter_pf_enabled 1`,
+		`rhizod_perimeter_pf_states 420`,
+		`rhizod_perimeter_service_running{service="unbound"} 1`,
+		`rhizod_perimeter_iface_up{iface="em1"} 1`,
+		`rhizod_perimeter_dns_ok 1`,
 	} {
 		if !strings.Contains(ms, want) {
 			t.Fatalf("metrics missing %q:\n%s", want, ms)
@@ -241,7 +241,7 @@ func TestPerimeterReportsThePauseSwitch(t *testing.T) {
 		t.Cleanup(nc.Close)
 		perimeter.New(perimeter.Config{Host: "firewall", MetricsFile: file}, nc, &fakeProbe{}).PollOnce(context.Background())
 		text, err := os.ReadFile(file)
-		if err != nil || !strings.Contains(string(text), `celld_control_usable{role="perimeter"} `+want+"\n") {
+		if err != nil || !strings.Contains(string(text), `rhizod_control_usable{role="perimeter"} `+want+"\n") {
 			t.Errorf("want %s: %v\n%s", want, err, text)
 		}
 	}

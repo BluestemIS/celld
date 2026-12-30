@@ -1,20 +1,20 @@
-# celld reviewer -c /etc/celld/reviewer.yaml    Judges proposals of hosts on other hypervisors. It has no tools.
+# rhizod reviewer -c /etc/rhizod/reviewer.yaml    Judges proposals of hosts on other hypervisors. It has no tools.
 authority: {mode: observe}
 host: hv2
 hypervisor: hv2
 nats:
   url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
-  cert_file: /etc/celld/tls/reviewer.crt
-  key_file: /etc/celld/tls/reviewer.key
-  ca_file: /etc/celld/tls/ca.crt
+  cert_file: /etc/rhizod/tls/reviewer.crt
+  key_file: /etc/rhizod/tls/reviewer.key
+  ca_file: /etc/rhizod/tls/ca.crt
   control:
-    keys_file: /etc/celld/control_keys.yaml
-    seen_file: /var/lib/celld/review/control.json
-metrics_file: /var/lib/celld/review/celld_reviewer.prom
+    keys_file: /etc/rhizod/control_keys.yaml
+    seen_file: /var/lib/rhizod/review/control.json
+metrics_file: /var/lib/rhizod/review/rhizod_reviewer.prom
 review:
-  key_file: /etc/celld/keys/reviewer.key # not the key of another role
-  trusted_keys_file: /etc/celld/trusted_keys.yaml
-  seen_file: /var/lib/celld/review/seen.log
+  key_file: /etc/rhizod/keys/reviewer.key # not the key of another role
+  trusted_keys_file: /etc/rhizod/trusted_keys.yaml
+  seen_file: /var/lib/rhizod/review/seen.log
   fallback_base_url: http://127.0.0.1:8080/v1 # the local model. In spite of the name it is asked first
   primary_model: vendor/model # asked with OPENROUTER_API_KEY, only if the local model gives no answer
   max_cloud_per_day: 20

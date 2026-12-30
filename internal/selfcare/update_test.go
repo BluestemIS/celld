@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 type nightly struct {
@@ -92,9 +92,9 @@ func TestUpdateOfANight(t *testing.T) {
 	}
 	n.start()
 	if n.k.Begin(n.sit, end.Add(20*time.Minute)) {
-		t.Error("twice in a night, after a restart of the cell")
+		t.Error("twice in a night, after a restart of the node")
 	}
-	if !strings.Contains(n.k.Metrics("serve"), `celld_selfcare_update_result{role="serve",result="ok"} 1`) || !strings.Contains(n.k.Text(), "Own update of") {
+	if !strings.Contains(n.k.Metrics("serve"), `rhizod_selfcare_update_result{role="serve",result="ok"} 1`) || !strings.Contains(n.k.Text(), "Own update of") {
 		t.Error(n.k.Metrics("serve"), n.k.Text())
 	}
 	next := at.AddDate(0, 0, 1)
@@ -192,7 +192,7 @@ func TestUpdateGoesWrong(t *testing.T) {
 		n.looks(at.Add(7*time.Minute), 1)
 		n.result(OK, "gone; 2 of 2 installed")
 	})
-	t.Run("cell restarted", func(t *testing.T) {
+	t.Run("node restarted", func(t *testing.T) {
 		n := begin(t)
 		n.start()
 		n.result(Checking, "restarted meanwhile")
@@ -238,11 +238,11 @@ func TestRefusalKeepsTheLastResult(t *testing.T) {
 	if !strings.Contains(n.k.Metrics("serve"), `result="failed"} 1`) {
 		t.Error(n.k.Metrics("serve"))
 	}
-	n.start() // also after a restart of the cell
+	n.start() // also after a restart of the node
 	n.result(Failed, "no space")
 }
 
-// Here celld does not restart its host; somebody else does it after the window. That is no difference from the plan.
+// Here rhizod does not restart its host; somebody else does it after the window. That is no difference from the plan.
 func TestReviewOfOwnUpdateWithRestartLater(t *testing.T) {
 	old := evening.AddDate(0, 0, -5)
 	before := host{at: evening, boot: old, change: old, updates: []string{"glibc=1>2"}}

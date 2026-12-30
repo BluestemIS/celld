@@ -12,27 +12,27 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
 )
 
-func buildCelld(t *testing.T) string {
+func buildRhizod(t *testing.T) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "celld")
-	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/celld").CombinedOutput(); err != nil {
+	bin := filepath.Join(t.TempDir(), "rhizod")
+	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/rhizod").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	return bin
 }
 
-// "celld session" as a process, through the proxy, with a local model and with one that needs a key.
+// "rhizod session" as a process, through the proxy, with a local model and with one that needs a key.
 func TestOwnHarness(t *testing.T) {
-	bin, dir := buildCelld(t), t.TempDir()
+	bin, dir := buildRhizod(t), t.TempDir()
 	up, calls := fakeModel(t)
 	t.Setenv("OPENROUTER_API_KEY", providerKey)
 	for name, local := range map[string]string{"local": up.URL, "cloud": ""} {
 		before := len(calls())
-		r := New(Config{Budget: budget.Open(filepath.Join(dir, name+".json")), Gate: authority.New("serve", authority.Enforce), Enabled: true, Harness: "celld", PiBin: "/none", CelldBin: bin,
+		r := New(Config{Budget: budget.Open(filepath.Join(dir, name+".json")), Gate: authority.New("serve", authority.Enforce), Enabled: true, Harness: "rhizod", PiBin: "/none", RhizodBin: bin,
 			AgentHome: filepath.Join(dir, name), LocalBaseURL: local, FallbackBaseURL: up.URL, FallbackModel: "vendor/x", TimeoutSec: 25}, nil)
 		res, err := r.Investigate(context.Background(), Incident{IncidentID: "i", Host: "node1", Unit: "u", Detail: "password=s3cr3t99"})
 		if err != nil || res.Verdict != "NO ACTION" || len(res.Stages) != 1 || res.Stages[0].TokensIn != 7 || res.CostUSD != 0.5 {
@@ -50,7 +50,7 @@ func TestOwnHarness(t *testing.T) {
 
 // The change comes back from the copy, the model hears masked secrets only, and a session that hangs is ended.
 func TestOwnHarnessChangesAndEnds(t *testing.T) {
-	bin, dir := buildCelld(t), t.TempDir()
+	bin, dir := buildRhizod(t), t.TempDir()
 	hang := false
 	var seen strings.Builder
 	n := 0
@@ -72,7 +72,7 @@ func TestOwnHarnessChangesAndEnds(t *testing.T) {
 		n++
 	}))
 	defer srv.Close()
-	cfg := Config{Budget: budget.Open(filepath.Join(dir, "b.json")), Gate: authority.New("serve", authority.Enforce), Enabled: true, Harness: "celld", CelldBin: bin,
+	cfg := Config{Budget: budget.Open(filepath.Join(dir, "b.json")), Gate: authority.New("serve", authority.Enforce), Enabled: true, Harness: "rhizod", RhizodBin: bin,
 		AgentHome: filepath.Join(dir, "home"), LocalBaseURL: srv.URL, TimeoutSec: 20}
 	inc := Incident{IncidentID: "i", Host: "node1", Unit: "u", Files: []File{{"/etc/x.conf", "DB_PASSWORD=s3cr3t99\non=0\n"}}}
 	res, err := New(cfg, nil).Investigate(context.Background(), inc)

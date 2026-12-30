@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/authority"
 )
 
 const maxCapturedLogBytes = 4000

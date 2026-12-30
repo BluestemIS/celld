@@ -1,5 +1,5 @@
 bin/
 *.prom
 *.tmp
-/celld
+/rhizod
 /demo-mesh/

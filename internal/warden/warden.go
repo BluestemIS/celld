@@ -13,19 +13,19 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/durable"
-	"celld/internal/envelope"
-	"celld/internal/gitops"
-	"celld/internal/journal"
-	"celld/internal/lease"
-	"celld/internal/nervous"
-	"celld/internal/opik"
-	"celld/internal/protocol"
-	"celld/internal/redact"
-	"celld/internal/selfcare"
-	"celld/internal/sensor"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/gitops"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/opik"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/selfcare"
+	"github.com/BluestemIS/rhizod/internal/sensor"
 	"github.com/nats-io/nats.go"
 )
 
@@ -72,7 +72,7 @@ type Config struct {
 
 func (c *Config) applyDefaults() {
 	if c.SeenFile == "" {
-		c.SeenFile = "/var/lib/celld/seen-warden.log"
+		c.SeenFile = "/var/lib/rhizod/seen-warden.log"
 	}
 	if c.PollIntervalSec <= 0 {
 		c.PollIntervalSec = 10
@@ -219,7 +219,7 @@ func New(cfg Config, nc *nervous.Client, oc *opik.Client, runner IncusRunner) (*
 		grants:         make(map[string]uint64),
 		rollbacks:      make(map[string]uint64),
 		care: selfcare.New(cfg.SelfCare, func(ev protocol.AuditEvent) {
-			log.Printf("celld warden: %s %s: %s", ev.Event, ev.Result, ev.Detail)
+			log.Printf("rhizod warden: %s %s: %s", ev.Event, ev.Result, ev.Detail)
 			_ = nc.PublishAudit(ev)
 		}),
 	}, nil
@@ -252,7 +252,7 @@ func (w *Warden) Run(ctx context.Context) error {
 			w.checkListening()
 		}
 	}
-	log.Printf("celld warden running host=%s oci_apps=%d rollback_allowlist=%v",
+	log.Printf("rhizod warden running host=%s oci_apps=%d rollback_allowlist=%v",
 		w.cfg.Host, len(w.cfg.OCIApps), w.cfg.RollbackAllowlist)
 
 	go w.leases.Journal().Run(ctx.Done(), func(r journal.Record) error { return w.nc.PublishRecord(w.cfg.Host, r) })
@@ -283,7 +283,7 @@ func (w *Warden) shutdown() {
 	w.mu.Unlock()
 	w.work.Wait()
 	for _, r := range ListRecoveries(w.dir) {
-		log.Printf("celld warden: open recovery on shutdown instance=%s request=%s state=%s", r.Instance, r.RequestID, r.State)
+		log.Printf("rhizod warden: open recovery on shutdown instance=%s request=%s state=%s", r.Instance, r.RequestID, r.State)
 	}
 }
 
@@ -304,7 +304,7 @@ func (w *Warden) pollOnce(ctx context.Context) {
 	instances, listErr := w.runner.ListInstances(ctx)
 	byName := make(map[string]InstanceInfo, len(instances))
 	if listErr != nil {
-		log.Printf("celld warden: list instances failed: %v", listErr)
+		log.Printf("rhizod warden: list instances failed: %v", listErr)
 	} else {
 		for _, inst := range instances {
 			byName[inst.Name] = inst
@@ -466,7 +466,7 @@ func (w *Warden) pollOnce(ctx context.Context) {
 		})
 	}
 	if err := w.flushMetrics(); err != nil {
-		log.Printf("celld warden: flush metrics failed: %v", err)
+		log.Printf("rhizod warden: flush metrics failed: %v", err)
 	}
 }
 
@@ -476,7 +476,7 @@ func (w *Warden) tryRestartOCI(ctx context.Context, app OCIAppConfig, incID, sta
 	}
 	if !w.nc.Gate().Allow("restart_oci", app.Name) {
 		if w.nc.Gate().Mode() == authority.Shadow {
-			log.Printf("celld warden: shadow restart candidate instance=%q", app.Name)
+			log.Printf("rhizod warden: shadow restart candidate instance=%q", app.Name)
 		}
 		return
 	}
@@ -488,7 +488,7 @@ func (w *Warden) tryRestartOCI(ctx context.Context, app OCIAppConfig, incID, sta
 	l, err := w.leases.Instance(w.cfg.Host, app.Name).Acquire(ctx, "restart "+app.Name+", incident "+incID)
 	if err != nil {
 		if !errors.Is(err, lease.ErrBusy) {
-			log.Printf("celld warden: %v", err)
+			log.Printf("rhizod warden: %v", err)
 		}
 		return
 	}
@@ -507,7 +507,7 @@ func (w *Warden) tryRestartOCI(ctx context.Context, app OCIAppConfig, incID, sta
 		return w.runner.RestartInstance(ctx, app.Name)
 	})
 	if !started {
-		log.Printf("celld warden: %v", rErr)
+		log.Printf("rhizod warden: %v", rErr)
 		return
 	}
 	result := "restarted"
@@ -547,7 +547,7 @@ func (w *Warden) handleSnapshotRequest(ctx context.Context, msg *nats.Msg) {
 	// Nobody gets an answer to a message that does not prove its sender or was used before.
 	req, _, err := envelope.Receive[SnapshotRequest](w.guard, envelope.SnapshotRequest, msg)
 	if err != nil {
-		log.Printf("celld warden: %v", err)
+		log.Printf("rhizod warden: %v", err)
 		_ = w.flushMetrics()
 		return
 	}
@@ -599,7 +599,7 @@ func (w *Warden) handleSnapshotRequest(ctx context.Context, msg *nats.Msg) {
 				Output: map[string]any{"approved": false, "reason": reason},
 			})
 		}
-		log.Printf("celld warden: DENIED snapshot_req id=%s host=%s instance=%s reason=%q",
+		log.Printf("rhizod warden: DENIED snapshot_req id=%s host=%s instance=%s reason=%q",
 			req.RequestID, req.Host, req.Instance, reason)
 	}
 
@@ -681,7 +681,7 @@ func (w *Warden) handleSnapshotRequest(ctx context.Context, msg *nats.Msg) {
 	if len(shortID) > 8 {
 		shortID = shortID[len(shortID)-8:]
 	}
-	snapName := fmt.Sprintf("celld-%s-%s", time.Now().UTC().Format("20060102-150405"), shortID)
+	snapName := fmt.Sprintf("rhizod-%s-%s", time.Now().UTC().Format("20060102-150405"), shortID)
 	boot, _, err := w.uptime()
 	if err != nil {
 		deny("no reliable time: " + err.Error())
@@ -730,7 +730,7 @@ func (w *Warden) handleSnapshotRequest(ctx context.Context, msg *nats.Msg) {
 		return
 	}
 
-	w.pruneOldCelldSnapshots(l, *target, snapName)
+	w.pruneOldRhizodSnapshots(l, *target, snapName)
 
 	after, err := w.runner.ListInstances(ctx)
 	if err != nil {
@@ -822,17 +822,17 @@ func (w *Warden) handleSnapshotRequest(ctx context.Context, msg *nats.Msg) {
 			},
 		})
 	}
-	log.Printf("celld warden: APPROVED snapshot_req id=%s instance=%s snap=%s rollback_after=%ds",
+	log.Printf("rhizod warden: APPROVED snapshot_req id=%s instance=%s snap=%s rollback_after=%ds",
 		req.RequestID, req.Instance, snapName, rollbackSec)
 }
 
-func (w *Warden) pruneOldCelldSnapshots(l *lease.Lease, inst InstanceInfo, keepSnap string) {
+func (w *Warden) pruneOldRhizodSnapshots(l *lease.Lease, inst InstanceInfo, keepSnap string) {
 	cutoff := time.Now().UTC().Add(-time.Duration(w.cfg.SnapshotKeepDays) * 24 * time.Hour)
 	for _, s := range inst.Snapshots {
 		if s.Name == keepSnap {
 			continue
 		}
-		if !strings.HasPrefix(s.Name, "celld-") {
+		if !strings.HasPrefix(s.Name, "rhizod-") {
 			continue
 		}
 		if s.CreatedAt.IsZero() || !s.CreatedAt.Before(cutoff) {
@@ -843,9 +843,9 @@ func (w *Warden) pruneOldCelldSnapshots(l *lease.Lease, inst InstanceInfo, keepS
 		}, func(ctx context.Context) error {
 			return w.runner.DeleteSnapshot(ctx, inst.Name, s.Name)
 		}); err != nil {
-			log.Printf("celld warden: prune %s/%s failed: %v", inst.Name, s.Name, err)
+			log.Printf("rhizod warden: prune %s/%s failed: %v", inst.Name, s.Name, err)
 		} else {
-			log.Printf("celld warden: pruned expired snapshot %s/%s", inst.Name, s.Name)
+			log.Printf("rhizod warden: pruned expired snapshot %s/%s", inst.Name, s.Name)
 		}
 	}
 }
@@ -859,7 +859,7 @@ func (w *Warden) publishGrant(g SnapshotGrant) {
 		return
 	}
 	if err := w.sign.Publish(w.nc.Conn(), envelope.SnapshotGrant, SnapshotGrantSubject(w.cfg.Host, g.RequestID), g); err != nil {
-		log.Printf("celld warden: answer to %s not sent: %v", g.RequestID, err)
+		log.Printf("rhizod warden: answer to %s not sent: %v", g.RequestID, err)
 	}
 }
 
@@ -870,7 +870,7 @@ func (w *Warden) handleBootVerified(ctx context.Context, msg *nats.Msg) {
 
 	bv, _, err := envelope.Receive[BootVerified](w.guard, envelope.BootVerified, msg)
 	if err != nil {
-		log.Printf("celld warden: %v", err)
+		log.Printf("rhizod warden: %v", err)
 		_ = w.flushMetrics()
 		return
 	}
@@ -878,11 +878,11 @@ func (w *Warden) handleBootVerified(ctx context.Context, msg *nats.Msg) {
 		return
 	}
 	if msg.Subject != BootVerifiedSubject(bv.Host) {
-		log.Printf("celld warden: boot_verified subject mismatch %q vs host %q", msg.Subject, bv.Host)
+		log.Printf("rhizod warden: boot_verified subject mismatch %q vs host %q", msg.Subject, bv.Host)
 		return
 	}
 	if bv.Host != bv.Instance {
-		log.Printf("celld warden: boot_verified cross-host rejected host=%s instance=%s", bv.Host, bv.Instance)
+		log.Printf("rhizod warden: boot_verified cross-host rejected host=%s instance=%s", bv.Host, bv.Instance)
 		return
 	}
 
@@ -893,7 +893,7 @@ func (w *Warden) handleBootVerified(ctx context.Context, msg *nats.Msg) {
 func (w *Warden) report(ctx context.Context, bv BootVerified) {
 	r, err := readRecovery(recoveryPath(w.dir, bv.Instance))
 	if err != nil {
-		log.Printf("celld warden: %v", err)
+		log.Printf("rhizod warden: %v", err)
 		return
 	}
 	if r == nil || r.RequestID != bv.RequestID {
@@ -940,7 +940,7 @@ func (w *Warden) report(ctx context.Context, bv BootVerified) {
 	if now.State != r.State {
 		if now.State == Frozen {
 			if err := w.leases.Journal().Add(now.record(journal.Unknown, said)); err != nil {
-				log.Printf("celld warden: %v", err)
+				log.Printf("rhizod warden: %v", err)
 			}
 		}
 		w.note(now, now.State, said)
@@ -1067,7 +1067,7 @@ func (w *Warden) rolledBack(r *Recovery, err error, start time.Time, logs string
 			Output:    map[string]any{"result": result, "detail": detail, "captured_logs": logs},
 		})
 	}
-	log.Printf("celld warden: ROLLBACK %s instance=%s snap=%s (%s)", result, r.Instance, r.Snapshot, detail)
+	log.Printf("rhizod warden: ROLLBACK %s instance=%s snap=%s (%s)", result, r.Instance, r.Snapshot, detail)
 }
 
 func boolGauge(b bool) int {
@@ -1086,26 +1086,26 @@ func (w *Warden) flushMetrics() error {
 	recoveries := ListRecoveries(w.dir)
 	w.mu.Lock()
 	var b strings.Builder
-	b.WriteString("# HELP celld_warden_up Always 1 when celld warden is running.\n")
-	b.WriteString("# TYPE celld_warden_up gauge\n")
-	b.WriteString("celld_warden_up 1\n")
-	b.WriteString("# HELP celld_warden_nats_connected 1 when connected to NATS JetStream over mTLS.\n")
-	b.WriteString("# TYPE celld_warden_nats_connected gauge\n")
-	fmt.Fprintf(&b, "celld_warden_nats_connected %d\n", boolGauge(w.connected))
-	b.WriteString("# HELP celld_warden_paused 1 when global or host kill-switch is active.\n")
-	b.WriteString("# TYPE celld_warden_paused gauge\n")
-	fmt.Fprintf(&b, "celld_warden_paused %d\n", boolGauge(w.paused))
-	b.WriteString("# HELP celld_warden_safe_island 1 when failing closed due to lost quorum.\n")
-	b.WriteString("# TYPE celld_warden_safe_island gauge\n")
-	fmt.Fprintf(&b, "celld_warden_safe_island %d\n", boolGauge(w.safeIsland))
-	b.WriteString("# HELP celld_warden_zpool_healthy 1 when zpool status -x reports all pools healthy.\n")
-	b.WriteString("# TYPE celld_warden_zpool_healthy gauge\n")
-	fmt.Fprintf(&b, "celld_warden_zpool_healthy %d\n", boolGauge(w.zpoolHealthy))
-	b.WriteString("# HELP celld_warden_armed_rollbacks Recoveries of guests that are not closed yet, in any state.\n")
-	b.WriteString("# TYPE celld_warden_armed_rollbacks gauge\n")
-	fmt.Fprintf(&b, "celld_warden_armed_rollbacks %d\n", len(recoveries))
-	b.WriteString("# HELP celld_warden_recoveries Open recoveries by state. frozen needs a person.\n")
-	b.WriteString("# TYPE celld_warden_recoveries gauge\n")
+	b.WriteString("# HELP rhizod_warden_up Always 1 when rhizod warden is running.\n")
+	b.WriteString("# TYPE rhizod_warden_up gauge\n")
+	b.WriteString("rhizod_warden_up 1\n")
+	b.WriteString("# HELP rhizod_warden_nats_connected 1 when connected to NATS JetStream over mTLS.\n")
+	b.WriteString("# TYPE rhizod_warden_nats_connected gauge\n")
+	fmt.Fprintf(&b, "rhizod_warden_nats_connected %d\n", boolGauge(w.connected))
+	b.WriteString("# HELP rhizod_warden_paused 1 when global or host kill-switch is active.\n")
+	b.WriteString("# TYPE rhizod_warden_paused gauge\n")
+	fmt.Fprintf(&b, "rhizod_warden_paused %d\n", boolGauge(w.paused))
+	b.WriteString("# HELP rhizod_warden_safe_island 1 when failing closed due to lost quorum.\n")
+	b.WriteString("# TYPE rhizod_warden_safe_island gauge\n")
+	fmt.Fprintf(&b, "rhizod_warden_safe_island %d\n", boolGauge(w.safeIsland))
+	b.WriteString("# HELP rhizod_warden_zpool_healthy 1 when zpool status -x reports all pools healthy.\n")
+	b.WriteString("# TYPE rhizod_warden_zpool_healthy gauge\n")
+	fmt.Fprintf(&b, "rhizod_warden_zpool_healthy %d\n", boolGauge(w.zpoolHealthy))
+	b.WriteString("# HELP rhizod_warden_armed_rollbacks Recoveries of guests that are not closed yet, in any state.\n")
+	b.WriteString("# TYPE rhizod_warden_armed_rollbacks gauge\n")
+	fmt.Fprintf(&b, "rhizod_warden_armed_rollbacks %d\n", len(recoveries))
+	b.WriteString("# HELP rhizod_warden_recoveries Open recoveries by state. frozen needs a person.\n")
+	b.WriteString("# TYPE rhizod_warden_recoveries gauge\n")
 	for _, st := range []string{Reserved, Armed, Due, Restoring, Confirming, Frozen} {
 		n := 0
 		for _, r := range recoveries {
@@ -1113,7 +1113,7 @@ func (w *Warden) flushMetrics() error {
 				n++
 			}
 		}
-		fmt.Fprintf(&b, "celld_warden_recoveries{state=%q} %d\n", st, n)
+		fmt.Fprintf(&b, "rhizod_warden_recoveries{state=%q} %d\n", st, n)
 	}
 
 	if len(w.recoveryProbeAt) > 0 {
@@ -1122,15 +1122,15 @@ func (w *Warden) flushMetrics() error {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		b.WriteString("# HELP celld_warden_recovery_probe_result 1 when the last cross-host recovery probe passed.\n")
-		b.WriteString("# TYPE celld_warden_recovery_probe_result gauge\n")
+		b.WriteString("# HELP rhizod_warden_recovery_probe_result 1 when the last cross-host recovery probe passed.\n")
+		b.WriteString("# TYPE rhizod_warden_recovery_probe_result gauge\n")
 		for _, n := range names {
-			fmt.Fprintf(&b, "celld_warden_recovery_probe_result{instance=%q} %d\n", n, boolGauge(w.recoveryProbeOK[n]))
+			fmt.Fprintf(&b, "rhizod_warden_recovery_probe_result{instance=%q} %d\n", n, boolGauge(w.recoveryProbeOK[n]))
 		}
-		b.WriteString("# HELP celld_warden_recovery_probe_timestamp_seconds When the cross-host recovery probe last ran.\n")
-		b.WriteString("# TYPE celld_warden_recovery_probe_timestamp_seconds gauge\n")
+		b.WriteString("# HELP rhizod_warden_recovery_probe_timestamp_seconds When the cross-host recovery probe last ran.\n")
+		b.WriteString("# TYPE rhizod_warden_recovery_probe_timestamp_seconds gauge\n")
 		for _, n := range names {
-			fmt.Fprintf(&b, "celld_warden_recovery_probe_timestamp_seconds{instance=%q} %d\n", n, w.recoveryProbeAt[n].Unix())
+			fmt.Fprintf(&b, "rhizod_warden_recovery_probe_timestamp_seconds{instance=%q} %d\n", n, w.recoveryProbeAt[n].Unix())
 		}
 	}
 	if len(w.ociRunning) > 0 {
@@ -1139,15 +1139,15 @@ func (w *Warden) flushMetrics() error {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		b.WriteString("# HELP celld_warden_oci_running 1 when declared Incus OCI app is Running.\n")
-		b.WriteString("# TYPE celld_warden_oci_running gauge\n")
+		b.WriteString("# HELP rhizod_warden_oci_running 1 when declared Incus OCI app is Running.\n")
+		b.WriteString("# TYPE rhizod_warden_oci_running gauge\n")
 		for _, n := range names {
-			fmt.Fprintf(&b, "celld_warden_oci_running{instance=%q} %d\n", n, boolGauge(w.ociRunning[n]))
+			fmt.Fprintf(&b, "rhizod_warden_oci_running{instance=%q} %d\n", n, boolGauge(w.ociRunning[n]))
 		}
-		b.WriteString("# HELP celld_warden_oci_healthy 1 when declared Incus OCI app passes status and probe checks.\n")
-		b.WriteString("# TYPE celld_warden_oci_healthy gauge\n")
+		b.WriteString("# HELP rhizod_warden_oci_healthy 1 when declared Incus OCI app passes status and probe checks.\n")
+		b.WriteString("# TYPE rhizod_warden_oci_healthy gauge\n")
 		for _, n := range names {
-			fmt.Fprintf(&b, "celld_warden_oci_healthy{instance=%q} %d\n", n, boolGauge(w.ociHealthy[n]))
+			fmt.Fprintf(&b, "rhizod_warden_oci_healthy{instance=%q} %d\n", n, boolGauge(w.ociHealthy[n]))
 		}
 	}
 	if len(w.replicaRunning) > 0 {
@@ -1156,10 +1156,10 @@ func (w *Warden) flushMetrics() error {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		b.WriteString("# HELP celld_warden_replica_running 1 when a standby backup replica is unexpectedly Running.\n")
-		b.WriteString("# TYPE celld_warden_replica_running gauge\n")
+		b.WriteString("# HELP rhizod_warden_replica_running 1 when a standby backup replica is unexpectedly Running.\n")
+		b.WriteString("# TYPE rhizod_warden_replica_running gauge\n")
 		for _, n := range names {
-			fmt.Fprintf(&b, "celld_warden_replica_running{instance=%q} %d\n", n, boolGauge(w.replicaRunning[n]))
+			fmt.Fprintf(&b, "rhizod_warden_replica_running{instance=%q} %d\n", n, boolGauge(w.replicaRunning[n]))
 		}
 	}
 	if len(w.grants) > 0 {
@@ -1168,10 +1168,10 @@ func (w *Warden) flushMetrics() error {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		b.WriteString("# HELP celld_warden_grants_total SnapshotGrant decisions issued by the warden.\n")
-		b.WriteString("# TYPE celld_warden_grants_total counter\n")
+		b.WriteString("# HELP rhizod_warden_grants_total SnapshotGrant decisions issued by the warden.\n")
+		b.WriteString("# TYPE rhizod_warden_grants_total counter\n")
 		for _, k := range keys {
-			fmt.Fprintf(&b, "celld_warden_grants_total{result=%q} %d\n", k, w.grants[k])
+			fmt.Fprintf(&b, "rhizod_warden_grants_total{result=%q} %d\n", k, w.grants[k])
 		}
 	}
 	if len(w.rollbacks) > 0 {
@@ -1180,10 +1180,10 @@ func (w *Warden) flushMetrics() error {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		b.WriteString("# HELP celld_warden_rollbacks_total Autonomous ZFS rollback outcomes.\n")
-		b.WriteString("# TYPE celld_warden_rollbacks_total counter\n")
+		b.WriteString("# HELP rhizod_warden_rollbacks_total Autonomous ZFS rollback outcomes.\n")
+		b.WriteString("# TYPE rhizod_warden_rollbacks_total counter\n")
 		for _, k := range keys {
-			fmt.Fprintf(&b, "celld_warden_rollbacks_total{result=%q} %d\n", k, w.rollbacks[k])
+			fmt.Fprintf(&b, "rhizod_warden_rollbacks_total{result=%q} %d\n", k, w.rollbacks[k])
 		}
 	}
 	w.mu.Unlock()

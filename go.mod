@@ -1,4 +1,4 @@
-module celld
+module github.com/BluestemIS/rhizod
 
 go 1.24
 

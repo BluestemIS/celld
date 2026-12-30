@@ -19,12 +19,12 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/control"
-	"celld/internal/gitops"
-	"celld/internal/memory"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
-	"celld/internal/warden"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/gitops"
+	"github.com/BluestemIS/rhizod/internal/memory"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/warden"
 	"github.com/nats-io/nats.go"
 )
 
@@ -55,7 +55,7 @@ type promState struct {
 	perimeter    PerimeterView
 	pfStates60m  []SparkPoint
 	healthy60m   []SparkPoint
-	cellNATSConn map[string]bool
+	nodeNATSConn map[string]bool
 	updateResult map[string]string
 }
 
@@ -113,7 +113,7 @@ func NewCollector(cfg Config) *Collector {
 			quorum: QuorumStatus{Mode: "unknown"},
 		},
 		promData: promState{
-			cellNATSConn: make(map[string]bool),
+			nodeNATSConn: make(map[string]bool),
 			updateResult: make(map[string]string),
 		},
 		subs:         make(map[chan sseMsg]struct{}),
@@ -244,7 +244,7 @@ func (c *Collector) runNATS(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			log.Printf("celldash: nats unavailable (%v); retrying in 5s", err)
+			log.Printf("rhizodash: nats unavailable (%v); retrying in 5s", err)
 			c.mu.Lock()
 			c.natsData.connected = false
 			c.natsData.lastErr = err.Error()
@@ -261,7 +261,7 @@ func (c *Collector) runNATS(ctx context.Context) {
 
 func (c *Collector) connectAndObserveNATS(ctx context.Context) error {
 	if strings.TrimSpace(c.cfg.NATS.URL) == "" {
-		return errors.New("CELLDASH_NATS_URL not configured")
+		return errors.New("RHIZODASH_NATS_URL not configured")
 	}
 	tlsCfg, err := buildReadOnlyTLSConfig(c.cfg.NATS.CertFile, c.cfg.NATS.KeyFile, c.cfg.NATS.CAFile)
 	if err != nil {
@@ -293,7 +293,7 @@ func (c *Collector) connectAndObserveNATS(ctx context.Context) error {
 	}
 
 	up()
-	log.Printf("celldash: connected read-only to NATS %s", c.cfg.NATS.URL)
+	log.Printf("rhizodash: connected read-only to NATS %s", c.cfg.NATS.URL)
 
 	// Replay recent history from JetStream streams before streaming live events.
 	c.replayStream(js, protocol.StreamEvents, replayEventsMax)
@@ -335,7 +335,7 @@ func (c *Collector) connectAndObserveNATS(ctx context.Context) error {
 func (c *Collector) replayStream(js nats.JetStreamContext, stream string, maxMsgs uint64) {
 	info, err := js.StreamInfo(stream)
 	if err != nil {
-		log.Printf("celldash: replay stream %s info failed: %v", stream, err)
+		log.Printf("rhizodash: replay stream %s info failed: %v", stream, err)
 		return
 	}
 	if info.State.Msgs == 0 || info.State.LastSeq == 0 {
@@ -362,7 +362,7 @@ func (c *Collector) replayStream(js nats.JetStreamContext, stream string, maxMsg
 			replayed++
 		}
 	}
-	log.Printf("celldash: replayed %d events from %s (seq %d..%d)", replayed, stream, start, info.State.LastSeq)
+	log.Printf("rhizodash: replayed %d events from %s (seq %d..%d)", replayed, stream, start, info.State.LastSeq)
 }
 
 func (c *Collector) pollNATSState(nc *nats.Conn, js nats.JetStreamContext) {
@@ -920,7 +920,7 @@ func (c *Collector) pollPrometheus(ctx context.Context) {
 	pctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 
-	qURL := fmt.Sprintf("%s/api/v1/query?query=%s", c.cfg.PrometheusURL, url.QueryEscape(`{__name__=~"celld_.*"}`))
+	qURL := fmt.Sprintf("%s/api/v1/query?query=%s", c.cfg.PrometheusURL, url.QueryEscape(`{__name__=~"rhizod_.*"}`))
 	body, err := c.httpGet(pctx, qURL)
 	if err != nil {
 		c.mu.Lock()
@@ -939,8 +939,8 @@ func (c *Collector) pollPrometheus(ctx context.Context) {
 
 	now := time.Now().UTC()
 	start := now.Add(-60 * time.Minute)
-	ps.PFStates60m = c.queryPromRange(pctx, "celld_perimeter_pf_states", start, now, 120)
-	ps.HealthyCells60m = c.queryPromRange(pctx, "sum(celld_mesh_cell_healthy)", start, now, 120)
+	ps.PFStates60m = c.queryPromRange(pctx, "rhizod_perimeter_pf_states", start, now, 120)
+	ps.HealthyNodes60m = c.queryPromRange(pctx, "sum(rhizod_mesh_node_healthy)", start, now, 120)
 
 	c.mu.Lock()
 	c.promData = promState{
@@ -950,8 +950,8 @@ func (c *Collector) pollPrometheus(ctx context.Context) {
 		wardens:      ps.wardens,
 		perimeter:    ps.perimeter,
 		pfStates60m:  ps.PFStates60m,
-		healthy60m:   ps.HealthyCells60m,
-		cellNATSConn: ps.cellNATSConn,
+		healthy60m:   ps.HealthyNodes60m,
+		nodeNATSConn: ps.nodeNATSConn,
 		updateResult: ps.updateResult,
 	}
 	c.mu.Unlock()
@@ -978,12 +978,12 @@ type parsedProm struct {
 	wardens         []WardenView
 	perimeter       PerimeterView
 	PFStates60m     []SparkPoint
-	HealthyCells60m []SparkPoint
-	cellNATSConn    map[string]bool
+	HealthyNodes60m []SparkPoint
+	nodeNATSConn    map[string]bool
 	updateResult    map[string]string
 }
 
-// ParsePrometheusInstant parses a Prometheus /api/v1/query response for celld_* metrics.
+// ParsePrometheusInstant parses a Prometheus /api/v1/query response for rhizod_* metrics.
 func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 	var resp struct {
 		Status string `json:"status"`
@@ -1003,7 +1003,7 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 
 	out := parsedProm{
 		connected:    true,
-		cellNATSConn: make(map[string]bool),
+		nodeNATSConn: make(map[string]bool),
 		updateResult: make(map[string]string),
 	}
 	wardenMap := make(map[string]*WardenView)
@@ -1028,17 +1028,17 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 		val := parsePromFloat(r.Value[1])
 
 		switch name {
-		case "celld_nats_connected":
+		case "rhizod_nats_connected":
 			if inst != "" {
-				out.cellNATSConn[inst] = val >= 1
+				out.nodeNATSConn[inst] = val >= 1
 			}
-		case "celld_unit_healthy":
+		case "rhizod_unit_healthy":
 			out.units = append(out.units, UnitStatus{
 				Host:    inst,
 				Unit:    r.Metric["unit"],
 				Healthy: val >= 1,
 			})
-		case "celld_app_healthy":
+		case "rhizod_app_healthy":
 			if app := r.Metric["app"]; app != "" {
 				out.apps = append(out.apps, AppStatus{
 					Host:    inst,
@@ -1046,29 +1046,29 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 					Healthy: val >= 1,
 				})
 			}
-		case "celld_selfcare_update_result":
+		case "rhizod_selfcare_update_result":
 			if inst != "" && val >= 1 {
 				if res := r.Metric["result"]; res != "" {
 					out.updateResult[inst] = res
 				}
 			}
-		case "celld_warden_up":
+		case "rhizod_warden_up":
 			getWarden(inst).Up = val >= 1
-		case "celld_warden_nats_connected":
+		case "rhizod_warden_nats_connected":
 			getWarden(inst).NATSConnected = val >= 1
-		case "celld_warden_zpool_healthy":
+		case "rhizod_warden_zpool_healthy":
 			getWarden(inst).ZPoolHealthy = val >= 1
-		case "celld_warden_paused":
+		case "rhizod_warden_paused":
 			getWarden(inst).Paused = val >= 1
-		case "celld_warden_safe_island":
+		case "rhizod_warden_safe_island":
 			getWarden(inst).SafeIsland = val >= 1
-		case "celld_warden_armed_rollbacks":
+		case "rhizod_warden_armed_rollbacks":
 			getWarden(inst).ArmedRollbacks = int(val)
-		case "celld_warden_grants_total":
+		case "rhizod_warden_grants_total":
 			getWarden(inst).GrantsTotal += val
-		case "celld_warden_rollbacks_total":
+		case "rhizod_warden_rollbacks_total":
 			getWarden(inst).RollbacksTotal += val
-		case "celld_warden_oci_running":
+		case "rhizod_warden_oci_running":
 			app := firstNonEmpty(r.Metric["exported_instance"], r.Metric["oci_app"], r.Metric["name"])
 			if app != "" {
 				key := inst + "/" + app
@@ -1079,7 +1079,7 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 				}
 				o.Running = val >= 1
 			}
-		case "celld_warden_oci_healthy":
+		case "rhizod_warden_oci_healthy":
 			app := firstNonEmpty(r.Metric["exported_instance"], r.Metric["oci_app"], r.Metric["name"])
 			if app != "" {
 				key := inst + "/" + app
@@ -1090,7 +1090,7 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 				}
 				o.Healthy = val >= 1
 			}
-		case "celld_warden_replica_running":
+		case "rhizod_warden_replica_running":
 			rep := firstNonEmpty(r.Metric["exported_instance"], r.Metric["name"])
 			if rep != "" {
 				key := inst + "/" + rep
@@ -1101,7 +1101,7 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 				}
 				rc.Running = val >= 1
 			}
-		case "celld_warden_recovery_probe_result":
+		case "rhizod_warden_recovery_probe_result":
 			guest := firstNonEmpty(r.Metric["exported_instance"], r.Metric["guest"], r.Metric["name"])
 			if guest != "" {
 				pm := probeMap[inst]
@@ -1116,7 +1116,7 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 				}
 				p.OK = val >= 1
 			}
-		case "celld_warden_recovery_probe_timestamp_seconds":
+		case "rhizod_warden_recovery_probe_timestamp_seconds":
 			guest := firstNonEmpty(r.Metric["exported_instance"], r.Metric["guest"], r.Metric["name"])
 			if guest != "" {
 				pm := probeMap[inst]
@@ -1131,30 +1131,30 @@ func ParsePrometheusInstant(body []byte) (parsedProm, error) {
 				}
 				p.CheckedAt = val
 			}
-		case "celld_perimeter_up":
+		case "rhizod_perimeter_up":
 			out.perimeter.Available = true
 			out.perimeter.Up = val >= 1
-		case "celld_perimeter_nats_connected":
+		case "rhizod_perimeter_nats_connected":
 			out.perimeter.Available = true
 			out.perimeter.NATSConnected = val >= 1
-		case "celld_perimeter_pf_enabled":
+		case "rhizod_perimeter_pf_enabled":
 			out.perimeter.Available = true
 			out.perimeter.PFEnabled = val >= 1
-		case "celld_perimeter_pf_known": // optional: older sensors do not have it
+		case "rhizod_perimeter_pf_known": // optional: older sensors do not have it
 			out.perimeter.Available = true
 			out.perimeter.PFUnknown = val < 1
-		case "celld_perimeter_pf_states":
+		case "rhizod_perimeter_pf_states":
 			out.perimeter.Available = true
 			out.perimeter.PFStates = val
-		case "celld_perimeter_dns_ok":
+		case "rhizod_perimeter_dns_ok":
 			out.perimeter.Available = true
 			out.perimeter.DNSOK = val >= 1
-		case "celld_perimeter_iface_up":
+		case "rhizod_perimeter_iface_up":
 			out.perimeter.Available = true
 			if iface := r.Metric["iface"]; iface != "" {
 				ifaceMap[iface] = val >= 1
 			}
-		case "celld_perimeter_service_running":
+		case "rhizod_perimeter_service_running":
 			out.perimeter.Available = true
 			if svc := r.Metric["service"]; svc != "" {
 				svcMap[svc] = val >= 1
@@ -1394,8 +1394,8 @@ func (c *Collector) Snapshot() Snapshot {
 		}
 	}
 
-	cells := make([]CellView, 0, len(c.natsData.heartbeats))
-	healthyCells := 0
+	nodes := make([]NodeView, 0, len(c.natsData.heartbeats))
+	healthyNodes := 0
 	safeIslandNodes := 0
 	degradedReasons := make([]string, 0)
 
@@ -1405,7 +1405,7 @@ func (c *Collector) Snapshot() Snapshot {
 			age = 0
 		}
 		stale := age > heartbeatStaleSec
-		cv := CellView{
+		cv := NodeView{
 			Host:          hb.Host,
 			Hypervisor:    hb.Hypervisor,
 			Healthy:       hb.Healthy && !stale,
@@ -1422,7 +1422,7 @@ func (c *Collector) Snapshot() Snapshot {
 			Care:          hb.Care,
 			UpdateResult:  c.promData.updateResult[hb.Host],
 		}
-		if ncVal, ok := c.promData.cellNATSConn[hb.Host]; ok {
+		if ncVal, ok := c.promData.nodeNATSConn[hb.Host]; ok {
 			b := ncVal
 			cv.NATSConnected = &b
 		}
@@ -1432,7 +1432,7 @@ func (c *Collector) Snapshot() Snapshot {
 			cv.LastEventLabel = lev.Summary
 		}
 		if cv.Healthy {
-			healthyCells++
+			healthyNodes++
 		} else if stale {
 			degradedReasons = append(degradedReasons, hb.Host+" stale")
 		} else {
@@ -1442,7 +1442,7 @@ func (c *Collector) Snapshot() Snapshot {
 			safeIslandNodes++
 			degradedReasons = append(degradedReasons, hb.Host+" safe island")
 		}
-		cells = append(cells, cv)
+		nodes = append(nodes, cv)
 	}
 
 	wardens := make([]WardenView, len(c.promData.wardens))
@@ -1534,7 +1534,7 @@ func (c *Collector) Snapshot() Snapshot {
 
 	// Posture computation.
 	posture := "autonomous"
-	postureReason := "Quorum healthy, all cells reporting"
+	postureReason := "Quorum healthy, all nodes reporting"
 	switch {
 	case !c.natsData.connected:
 		posture = "nats_offline"
@@ -1579,7 +1579,7 @@ func (c *Collector) Snapshot() Snapshot {
 		PauseUpdatedBy: c.natsData.pauseUpdatedBy,
 		PausedHosts:    append([]PauseHostView(nil), c.natsData.pausedHosts...),
 		Quorum:         c.natsData.quorum,
-		Cells:          cells,
+		Nodes:          nodes,
 		Inhibits:       append([]protocol.Inhibit(nil), c.natsData.inhibits...),
 		Leases:         append([]LeaseView(nil), c.natsData.leases...),
 		Units:          append([]UnitStatus(nil), c.promData.units...),
@@ -1592,11 +1592,11 @@ func (c *Collector) Snapshot() Snapshot {
 		Sparklines: Sparklines{
 			EventRate60m:    eventRate,
 			PFStates60m:     append([]SparkPoint(nil), c.promData.pfStates60m...),
-			HealthyCells60m: append([]SparkPoint(nil), c.promData.healthy60m...),
+			HealthyNodes60m: append([]SparkPoint(nil), c.promData.healthy60m...),
 		},
 		Counts: SnapshotCounts{
-			HealthyCells:          healthyCells,
-			TotalCells:            len(cells),
+			HealthyNodes:          healthyNodes,
+			TotalNodes:            len(nodes),
 			SafeIslandNodes:       safeIslandNodes,
 			ActiveInhibits:        len(c.natsData.inhibits),
 			ArmedRollbacks:        armedRollbacks,

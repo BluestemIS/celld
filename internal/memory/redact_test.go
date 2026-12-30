@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"celld/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/authority"
 )
 
 // The text goes to two places: the model that makes the vector, and the store.

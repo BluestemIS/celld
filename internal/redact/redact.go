@@ -377,19 +377,19 @@ func (s *Scrubber) Metrics(role string) string {
 	defer s.n.mu.Unlock()
 	var scrubs, blocks []string
 	for dest, n := range s.n.scrubs {
-		scrubs = append(scrubs, fmt.Sprintf("celld_redactions_total{role=%q,destination=%q} %d\n", role, dest, n))
+		scrubs = append(scrubs, fmt.Sprintf("rhizod_redactions_total{role=%q,destination=%q} %d\n", role, dest, n))
 	}
 	for k, n := range s.n.blocked {
-		blocks = append(blocks, fmt.Sprintf("celld_redaction_blocks_total{role=%q,destination=%q,reason=%q} %d\n", role, k.dest, k.reason, n))
+		blocks = append(blocks, fmt.Sprintf("rhizod_redaction_blocks_total{role=%q,destination=%q,reason=%q} %d\n", role, k.dest, k.reason, n))
 	}
 	sort.Strings(scrubs)
 	sort.Strings(blocks)
 	out := ""
 	if len(scrubs) > 0 {
-		out = "# HELP celld_redactions_total Payloads in which a secret was masked.\n# TYPE celld_redactions_total counter\n" + strings.Join(scrubs, "")
+		out = "# HELP rhizod_redactions_total Payloads in which a secret was masked.\n# TYPE rhizod_redactions_total counter\n" + strings.Join(scrubs, "")
 	}
 	if len(blocks) > 0 {
-		out += "# HELP celld_redaction_blocks_total Payloads that were not sent because of their content.\n# TYPE celld_redaction_blocks_total counter\n" + strings.Join(blocks, "")
+		out += "# HELP rhizod_redaction_blocks_total Payloads that were not sent because of their content.\n# TYPE rhizod_redaction_blocks_total counter\n" + strings.Join(blocks, "")
 	}
 	return out
 }

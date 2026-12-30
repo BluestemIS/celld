@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/durable"
 	"github.com/nats-io/nats.go"
 )
 
@@ -327,7 +327,7 @@ func Metrics(guards ...*Guard) string {
 		}
 		g.mu.Lock()
 		for reason, n := range g.refused {
-			lines = append(lines, fmt.Sprintf("celld_messages_refused_total{receiver=%q,reason=%q} %d\n", g.name, reason, n))
+			lines = append(lines, fmt.Sprintf("rhizod_messages_refused_total{receiver=%q,reason=%q} %d\n", g.name, reason, n))
 		}
 		g.mu.Unlock()
 	}
@@ -335,5 +335,5 @@ func Metrics(guards ...*Guard) string {
 		return ""
 	}
 	sort.Strings(lines)
-	return "# HELP celld_messages_refused_total Messages that were not accepted, by reason.\n# TYPE celld_messages_refused_total counter\n" + strings.Join(lines, "")
+	return "# HELP rhizod_messages_refused_total Messages that were not accepted, by reason.\n# TYPE rhizod_messages_refused_total counter\n" + strings.Join(lines, "")
 }

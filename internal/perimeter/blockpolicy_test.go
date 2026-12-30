@@ -27,13 +27,13 @@ func TestPerimeterBlockPolicy(t *testing.T) {
 		name string
 		req  BlockRequest
 	}{
-		{"lan", BlockRequest{RequestID: "r1", Target: "10.20.30.40", Owner: "celld", TTL: time.Hour}},
-		{"loopback", BlockRequest{RequestID: "r2", Target: "127.0.0.1", Owner: "celld", TTL: time.Hour}},
-		{"shared proxy", BlockRequest{RequestID: "r3", Target: "203.0.113.10", Owner: "celld", TTL: time.Hour}},
-		{"broad prefix /24", BlockRequest{RequestID: "r4", Target: "198.51.100.0/24", Owner: "celld", TTL: time.Hour}},
-		{"broad ipv6", BlockRequest{RequestID: "r5", Target: "2001:db8::/64", Owner: "celld", TTL: time.Hour}},
-		{"operator-owned", BlockRequest{RequestID: "r6", Target: "198.51.100.7", Owner: "celld", TTL: time.Hour}},
-		{"overlong ttl", BlockRequest{RequestID: "r7", Target: "198.51.100.9", Owner: "celld", TTL: MaxBlockTTL + time.Second}},
+		{"lan", BlockRequest{RequestID: "r1", Target: "10.20.30.40", Owner: "rhizod", TTL: time.Hour}},
+		{"loopback", BlockRequest{RequestID: "r2", Target: "127.0.0.1", Owner: "rhizod", TTL: time.Hour}},
+		{"shared proxy", BlockRequest{RequestID: "r3", Target: "203.0.113.10", Owner: "rhizod", TTL: time.Hour}},
+		{"broad prefix /24", BlockRequest{RequestID: "r4", Target: "198.51.100.0/24", Owner: "rhizod", TTL: time.Hour}},
+		{"broad ipv6", BlockRequest{RequestID: "r5", Target: "2001:db8::/64", Owner: "rhizod", TTL: time.Hour}},
+		{"operator-owned", BlockRequest{RequestID: "r6", Target: "198.51.100.7", Owner: "rhizod", TTL: time.Hour}},
+		{"overlong ttl", BlockRequest{RequestID: "r7", Target: "198.51.100.9", Owner: "rhizod", TTL: MaxBlockTTL + time.Second}},
 	}
 	for _, tc := range bad {
 		if err := ledger.Apply(tc.req, true); err == nil {
@@ -42,7 +42,7 @@ func TestPerimeterBlockPolicy(t *testing.T) {
 	}
 
 	// Valid single-host block succeeds; replay is rejected.
-	good := BlockRequest{RequestID: "ok-1", Target: "198.51.100.42", Owner: "celld", TTL: 15 * time.Minute}
+	good := BlockRequest{RequestID: "ok-1", Target: "198.51.100.42", Owner: "rhizod", TTL: 15 * time.Minute}
 	if err := ledger.Apply(good, true); err != nil {
 		t.Fatalf("expected valid block to succeed: %v", err)
 	}
@@ -50,9 +50,9 @@ func TestPerimeterBlockPolicy(t *testing.T) {
 		t.Fatal("expected replayed request_id to be rejected")
 	}
 
-	// Expiry removes only celld's expired entry; operator entry remains intact.
+	// Expiry removes only rhizod's expired entry; operator entry remains intact.
 	now = now.Add(15 * time.Minute)
-	expired, err := ledger.Reconcile("celld")
+	expired, err := ledger.Reconcile("rhizod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestPerimeterBlockPolicy(t *testing.T) {
 		t.Fatalf("expected [198.51.100.42/32] expired, got %v", expired)
 	}
 	if _, ok := ledger.entries["198.51.100.7/32"]; !ok {
-		t.Fatal("operator-owned entry was removed during celld reconcile")
+		t.Fatal("operator-owned entry was removed during rhizod reconcile")
 	}
 }
 
@@ -80,10 +80,10 @@ func TestPerimeterRestartReconcile(t *testing.T) {
 	if err := l1.SeedOperatorEntry("198.51.100.7", "operator"); err != nil {
 		t.Fatal(err)
 	}
-	if err := l1.Apply(BlockRequest{RequestID: "short", Target: "198.51.100.11", Owner: "celld", TTL: 5 * time.Minute}, true); err != nil {
+	if err := l1.Apply(BlockRequest{RequestID: "short", Target: "198.51.100.11", Owner: "rhizod", TTL: 5 * time.Minute}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := l1.Apply(BlockRequest{RequestID: "long", Target: "198.51.100.12", Owner: "celld", TTL: 60 * time.Minute}, true); err != nil {
+	if err := l1.Apply(BlockRequest{RequestID: "long", Target: "198.51.100.12", Owner: "rhizod", TTL: 60 * time.Minute}, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -96,12 +96,12 @@ func TestPerimeterRestartReconcile(t *testing.T) {
 	l2.now = func() time.Time { return now }
 
 	// No new autonomous blocks admitted while broker is disconnected.
-	if err := l2.Apply(BlockRequest{RequestID: "offline", Target: "198.51.100.99", Owner: "celld", TTL: 10 * time.Minute}, false); err == nil {
+	if err := l2.Apply(BlockRequest{RequestID: "offline", Target: "198.51.100.99", Owner: "rhizod", TTL: 10 * time.Minute}, false); err == nil {
 		t.Fatal("expected block request to be refused while broker is disconnected")
 	}
 
 	// Reconcile expires only the short entry, keeps long and operator entries.
-	expired, err := l2.Reconcile("celld")
+	expired, err := l2.Reconcile("rhizod")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/exec"
 
-	"celld/internal/harness"
+	"github.com/BluestemIS/rhizod/internal/harness"
 )
 
 // launch is what a harness needs to know about one stage of a session.
@@ -26,12 +26,12 @@ func window(provider string) int {
 	return 65536
 }
 
-// piCommand starts Pi, with an extension that asks celld about each tool call.
+// piCommand starts Pi, with an extension that asks rhizod about each tool call.
 func (r *Runner) piCommand(ctx context.Context, l launch) (*exec.Cmd, error) {
 	if err := writeModelsJSON(r.cfg.AgentHome, l.provider, l.proxy.URL, l.proxy.Token, l.model); err != nil {
 		return nil, err
 	}
-	guard, err := writeGuard(r.cfg.AgentHome, r.cfg.CelldBin, l.dir)
+	guard, err := writeGuard(r.cfg.AgentHome, r.cfg.RhizodBin, l.dir)
 	if err != nil {
 		return nil, err
 	}
@@ -44,9 +44,9 @@ func (r *Runner) piCommand(ctx context.Context, l launch) (*exec.Cmd, error) {
 		"--provider", l.provider, "--model", l.model, "-e", guard, "-p", "--", l.prompt), nil
 }
 
-// ownCommand starts this program as "celld session". The process has no key: it gets a token for the proxy.
+// ownCommand starts this program as "rhizod session". The process has no key: it gets a token for the proxy.
 func (r *Runner) ownCommand(ctx context.Context, l launch) (*exec.Cmd, error) {
-	bin := r.cfg.CelldBin
+	bin := r.cfg.RhizodBin
 	if bin == "" {
 		var err error
 		if bin, err = os.Executable(); err != nil {
@@ -63,7 +63,7 @@ func (r *Runner) ownCommand(ctx context.Context, l launch) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// Session is the program of "celld session".
+// Session is the program of "rhizod session".
 func Session(ctx context.Context, in io.Reader, out io.Writer) error {
 	var req harness.Request
 	if err := json.NewDecoder(io.LimitReader(in, maxMessage)).Decode(&req); err != nil {

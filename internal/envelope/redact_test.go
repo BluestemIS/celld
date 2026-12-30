@@ -15,7 +15,7 @@ func TestSealAndSecrets(t *testing.T) {
 		}
 		return string(m.Data), nil
 	}
-	if data, err := seal("node1", Cell, SnapshotRequest, "mesh.host.node1.warden.snapshot_req"); err != nil || strings.Contains(data, "s3cr3t99") {
+	if data, err := seal("node1", Node, SnapshotRequest, "mesh.host.node1.warden.snapshot_req"); err != nil || strings.Contains(data, "s3cr3t99") {
 		t.Errorf("masked type: %s %v", data, err)
 	}
 	for typ, subject := range map[string]string{Proposal: "mesh.proposals.node1.submit", Verdict: "mesh.proposals.node1.verdict"} {

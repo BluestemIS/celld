@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/broker"
-	"celld/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/nervous"
 )
 
 // The dashboard gave up for good after two refusals by the same broker, for example while the rules were changed.

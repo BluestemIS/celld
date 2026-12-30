@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/control/controltest"
-	"celld/internal/envelope"
-	"celld/internal/journal"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 	"gopkg.in/yaml.v3"
 )
@@ -83,7 +83,7 @@ func TestProposalWithSecretIsNotSentAndNotTaken(t *testing.T) {
 	for h, hv := range map[string]string{"node1": "hv1", "mgmt1": "hv2"} {
 		keys[h] = filepath.Join(dir, h+".key")
 		pub, _ := GenerateKeypair(keys[h])
-		hosts = append(hosts, TrustedHost{Host: h, Hypervisor: hv, PubKeyB64: pub, Roles: []string{map[string]string{"node1": envelope.Cell, "mgmt1": envelope.Steward}[h]}})
+		hosts = append(hosts, TrustedHost{Host: h, Hypervisor: hv, PubKeyB64: pub, Roles: []string{map[string]string{"node1": envelope.Node, "mgmt1": envelope.Steward}[h]}})
 	}
 	td, _ := yaml.Marshal(map[string]any{"hosts": hosts})
 	trustFile := filepath.Join(dir, "trusted.yaml")
@@ -99,7 +99,7 @@ func TestProposalWithSecretIsNotSentAndNotTaken(t *testing.T) {
 	p := Proposal{ProposalID: "p", IncidentID: "i", Host: "node1", Hypervisor: "hv1", Files: []string{"hosts/node1/db.conf"}, Diff: diff, Timestamp: time.Now().UTC()}
 	p.ProposerSig = SignCanonical(key, p.CanonicalBytes())
 
-	if _, err := envelope.NewSigner("node1", envelope.Cell, key).Seal(envelope.Proposal, SubmitSubject("node1"), p); err == nil || strings.Contains(err.Error(), secret) {
+	if _, err := envelope.NewSigner("node1", envelope.Node, key).Seal(envelope.Proposal, SubmitSubject("node1"), p); err == nil || strings.Contains(err.Error(), secret) {
 		t.Fatalf("sender: %v", err)
 	}
 	s := &Steward{cfg: StewardConfig{Host: "mgmt1", RepoDir: repo}, trust: trust}
@@ -126,12 +126,12 @@ func TestReviewerModelNeverSeesASecret(t *testing.T) {
 	}
 }
 
-// A cell that is taken over holds the key of the cell and can read the trust file. It must not become a second voice.
-func TestCellCannotVote(t *testing.T) {
+// A node that is taken over holds the key of the node and can read the trust file. It must not become a second voice.
+func TestNodeCannotVote(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "trusted.yaml")
 	pub := map[string]string{}
-	for _, k := range []string{"cell", "reviewer"} {
+	for _, k := range []string{"node", "reviewer"} {
 		pub[k], _ = GenerateKeypair(filepath.Join(dir, k))
 	}
 	load := func(hosts ...TrustedHost) (*TrustStore, error) {
@@ -144,7 +144,7 @@ func TestCellCannotVote(t *testing.T) {
 	entry := func(key, hv string, roles ...string) TrustedHost {
 		return TrustedHost{Host: "node1", Hypervisor: hv, PubKeyB64: pub[key], Roles: roles}
 	}
-	trust, err := load(entry("cell", "hv1", envelope.Cell), entry("reviewer", "hv1", envelope.Reviewer))
+	trust, err := load(entry("node", "hv1", envelope.Node), entry("reviewer", "hv1", envelope.Reviewer))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestCellCannotVote(t *testing.T) {
 		}
 		return m, sig
 	}
-	for key, want := range map[string]bool{"cell": false, "reviewer": true} {
+	for key, want := range map[string]bool{"node": false, "reviewer": true} {
 		guard, _ := envelope.NewGuard("t", "", trust)
 		m, sig := seal(key)
 		if _, _, err := envelope.Receive[PeerVerdict](guard, envelope.Verdict, m); (err == nil) != want {
@@ -172,10 +172,10 @@ func TestCellCannotVote(t *testing.T) {
 		}
 	}
 	for name, hosts := range map[string][]TrustedHost{
-		"one key for both roles": {entry("cell", "hv1", envelope.Cell, envelope.Reviewer)},
-		"the same key twice":     {entry("cell", "hv1", envelope.Cell), entry("cell", "hv1", envelope.Reviewer)},
-		"two keys for a role":    {entry("cell", "hv1", envelope.Reviewer), entry("reviewer", "hv1", envelope.Reviewer)},
-		"two hypervisors":        {entry("cell", "hv1", envelope.Cell), entry("reviewer", "hv2", envelope.Reviewer)},
+		"one key for both roles": {entry("node", "hv1", envelope.Node, envelope.Reviewer)},
+		"the same key twice":     {entry("node", "hv1", envelope.Node), entry("node", "hv1", envelope.Reviewer)},
+		"two keys for a role":    {entry("node", "hv1", envelope.Reviewer), entry("reviewer", "hv1", envelope.Reviewer)},
+		"two hypervisors":        {entry("node", "hv1", envelope.Node), entry("reviewer", "hv2", envelope.Reviewer)},
 	} {
 		if _, err := load(hosts...); err == nil {
 			t.Errorf("trust file accepted: %s", name)
@@ -222,7 +222,7 @@ func TestReviewerFacts(t *testing.T) {
 	if d, _, _, _, _ := r.evaluate(context.Background(), Proposal{Host: "node1", Diff: good + " INVENTED\n-a\n+b\n\\ No newline at end of file\n"}); d != "APPROVE" || strings.Contains(user, "INVENTED") {
 		t.Error("the title of a hunk", d, user)
 	}
-	// Every diff that a cell makes has to pass.
+	// Every diff that a node makes has to pass.
 	long := strings.Repeat("x\n", 9)
 	for _, c := range [][2]string{{"a\n", "a\nb\n"}, {"a\n", ""}, {"", "a\n"}, {"a", "b"}, {"a\n", "a"}, {"\na\n\n", "\n\nb\n"}, {"-- a\n", "++ b\n"}, {long + "a\n" + long + "a\n", "b\n" + long + "a\n" + long + "b"}} {
 		diff, err := BuildUnifiedDiff("hosts/node1/db.conf", c[0], c[1])

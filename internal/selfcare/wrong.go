@@ -25,7 +25,7 @@ type Wrong struct {
 }
 
 func (w *Wrong) text() string {
-	return fmt.Sprintf("The own update of %s went wrong, and the group of this host waits until %s at most (celld care -settled): %s\n",
+	return fmt.Sprintf("The own update of %s went wrong, and the group of this host waits until %s at most (rhizod care -settled): %s\n",
 		w.Since.Local().Format("Mon Jan 2 15:04"), w.Since.Add(wrongFor).Local().Format("Mon Jan 2 15:04"), w.Detail)
 }
 

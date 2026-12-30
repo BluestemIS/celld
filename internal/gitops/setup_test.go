@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/control/controltest"
-	"celld/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/nervous"
 )
 
 // tree lists dir with sizes and times, to see whether anything has touched it.
@@ -53,7 +53,7 @@ func TestStewardAndReviewerReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(trusted, []byte("hosts: [{host: node1, hypervisor: hv1, pubkey: "+pub+", roles: [cell]}]\n"), 0o600); err != nil {
+	if err := os.WriteFile(trusted, []byte("hosts: [{host: node1, hypervisor: hv1, pubkey: "+pub+", roles: [node]}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(filepath.Dir(seen), 0o700); err != nil {
@@ -85,7 +85,7 @@ func TestStewardAndReviewerReport(t *testing.T) {
 		return nc, st.Metrics
 	}
 	setup := func(role, part string, ok int) string {
-		return fmt.Sprintf("celld_setup_usable{role=%q,part=%q} %d", role, part, ok)
+		return fmt.Sprintf("rhizod_setup_usable{role=%q,part=%q} %d", role, part, ok)
 	}
 
 	for role, parts := range map[string][]string{"steward": {"signing_key", "trusted_keys", "seen_file", "repo"}, "reviewer": {"signing_key", "trusted_keys", "seen_file"}} {
@@ -93,10 +93,10 @@ func TestStewardAndReviewerReport(t *testing.T) {
 			before := tree(t, dir)
 			nc, metrics := start(role, authority.Observe)
 			m := metrics()
-			want(t, m, "celld_"+role+"_nats_connected 1", fmt.Sprintf("celld_control_usable{role=%q} 1", role), fmt.Sprintf("celld_authority_mode{role=%q,mode=\"observe\"} 1", role))
-			want(t, m, "# HELP celld_setup_usable 0 if the cell cannot use a file that GitOps needs.") // the same in every role, or node_exporter drops it
+			want(t, m, "rhizod_"+role+"_nats_connected 1", fmt.Sprintf("rhizod_control_usable{role=%q} 1", role), fmt.Sprintf("rhizod_authority_mode{role=%q,mode=\"observe\"} 1", role))
+			want(t, m, "# HELP rhizod_setup_usable 0 if the node cannot use a file that GitOps needs.") // the same in every role, or node_exporter drops it
 			if role == "steward" {
-				want(t, m, "celld_steward_up 1")
+				want(t, m, "rhizod_steward_up 1")
 			}
 			for _, p := range parts {
 				want(t, m, setup(role, p, 1))
@@ -107,7 +107,7 @@ func TestStewardAndReviewerReport(t *testing.T) {
 			nc.Close()
 			for end := time.Now().Add(5 * time.Second); nc.Connected() && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 			}
-			want(t, metrics(), "celld_"+role+"_nats_connected 0")
+			want(t, metrics(), "rhizod_"+role+"_nats_connected 0")
 
 			for part, path := range map[string]string{"signing_key": key, "trusted_keys": trusted, "seen_file": seen, "repo": filepath.Join(repo, ".git", "HEAD")} {
 				if part == "repo" && role != "steward" {

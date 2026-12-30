@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/envelope"
-	"celld/internal/journal"
-	"celld/internal/lease"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 type fakePause struct {
@@ -123,7 +123,7 @@ func (k testKeys) Key(host, role string) (ed25519.PublicKey, bool) {
 func newTestKeys(t *testing.T) testKeys {
 	t.Helper()
 	k := testKeys{}
-	for host, role := range map[string]string{"mgmt1": envelope.Steward, "node1": envelope.Cell} {
+	for host, role := range map[string]string{"mgmt1": envelope.Steward, "node1": envelope.Node} {
 		_, priv, err := ed25519.GenerateKey(nil)
 		if err != nil {
 			t.Fatal(err)
@@ -185,7 +185,7 @@ type harness struct {
 func startHarness(t *testing.T, mode authority.Mode, uids []uint32) *harness {
 	t.Helper()
 	// Keep Unix socket paths short (<104 bytes on BSD/Linux).
-	sockRoot, err := os.MkdirTemp("/tmp", "celld-exec-")
+	sockRoot, err := os.MkdirTemp("/tmp", "rhizod-exec-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,8 +418,8 @@ func TestPeerCredentialAndHostContainment(t *testing.T) {
 		{
 			name:       "protected broker unit",
 			op:         OpRestartUnit,
-			res:        "host:node1/unit:celld-broker.service",
-			params:     Params{Unit: "celld-broker.service"},
+			res:        "host:node1/unit:rhizod-broker.service",
+			params:     Params{Unit: "rhizod-broker.service"},
 			wantReason: "protected_unit",
 		},
 		{
@@ -446,8 +446,8 @@ func TestPeerCredentialAndHostContainment(t *testing.T) {
 		{
 			name:       "protected execd config file",
 			op:         OpApplyManagedFile,
-			res:        "host:node1/file:/etc/celld/execd.yaml",
-			params:     Params{LocalPath: "/etc/celld/execd.yaml"},
+			res:        "host:node1/file:/etc/rhizod/execd.yaml",
+			params:     Params{LocalPath: "/etc/rhizod/execd.yaml"},
 			wantReason: "protected_path",
 		},
 		{
@@ -613,7 +613,7 @@ func TestAdversarialSocketInputsAndSymlinkTraversal(t *testing.T) {
 }
 
 func TestSocketDirectorySafety(t *testing.T) {
-	base, err := os.MkdirTemp("/tmp", "celld-sockdir-")
+	base, err := os.MkdirTemp("/tmp", "rhizod-sockdir-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +671,7 @@ func TestSocketDirectorySafety(t *testing.T) {
 	if okCount.Load() != 8 {
 		t.Fatalf("expected 8 concurrent status reads, got %d", okCount.Load())
 	}
-	if !strings.Contains(h.srv.Metrics(), "celld_execd_requests_total") {
+	if !strings.Contains(h.srv.Metrics(), "rhizod_execd_requests_total") {
 		t.Fatalf("missing execd request metrics:\n%s", h.srv.Metrics())
 	}
 }
@@ -743,7 +743,7 @@ func TestReviewedContentDoesNotComeBack(t *testing.T) {
 	}
 	// The host was away for a day. Before, that was the end of the co-signature.
 	old := envelope.PeerApproval{V: envelope.Version, Host: "node1", RepoPath: testRepoPath, SHA256: ab.undo.SHA256, Commit: "c0ffee", From: "node3", Issued: time.Now().Add(-24 * time.Hour).UnixMilli()}
-	old.Sig = base64.StdEncoding.EncodeToString(ed25519.Sign(key, envelope.Canonical("celld/file-peer-approval",
+	old.Sig = base64.StdEncoding.EncodeToString(ed25519.Sign(key, envelope.Canonical("rhizod/file-peer-approval",
 		strconv.Itoa(old.V), old.Host, old.RepoPath, old.SHA256, old.Commit, old.From, strconv.FormatInt(old.Issued, 10))))
 	step("reviewed a day ago", "a\n", old, "")
 	step("first change", "b\n", ab.do, "")

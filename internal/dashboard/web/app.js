@@ -64,7 +64,7 @@
 
   let snap = null;
   let activeView = "console";
-  let activeTab = "cells";
+  let activeTab = "nodes";
   let hostFilter = null;
   let abFilter = "all";
   let streamFilter = "all";
@@ -104,7 +104,7 @@
     $$("#dock-tablist button").forEach((b) => {
       b.setAttribute("aria-selected", String(b.dataset.tab === tab));
     });
-    ["cells", "wardens", "proposals", "antibodies", "perimeter", "stream"].forEach((t) => {
+    ["nodes", "wardens", "proposals", "antibodies", "perimeter", "stream"].forEach((t) => {
       $(`#pane-${t}`).hidden = t !== tab;
     });
     $("#ab-filter").hidden = tab !== "antibodies";
@@ -207,9 +207,9 @@
       </dl>
       <div class="pop-hr"></div>
       <div class="pop-title"><span>Operator CLI (run on the operator host)</span></div>
-      <div class="cli-row"><code>sudo celld status</code><button type="button" class="cli-copy" data-copy="sudo celld status">Copy</button></div>
-      <div class="cli-row"><code>sudo celld pause "maintenance"</code><button type="button" class="cli-copy" data-copy='sudo celld pause "maintenance"'>Copy</button></div>
-      <div class="cli-row"><code>sudo celld unpause</code><button type="button" class="cli-copy" data-copy="sudo celld unpause">Copy</button></div>
+      <div class="cli-row"><code>sudo rhizod status</code><button type="button" class="cli-copy" data-copy="sudo rhizod status">Copy</button></div>
+      <div class="cli-row"><code>sudo rhizod pause "maintenance"</code><button type="button" class="cli-copy" data-copy='sudo rhizod pause "maintenance"'>Copy</button></div>
+      <div class="cli-row"><code>sudo rhizod unpause</code><button type="button" class="cli-copy" data-copy="sudo rhizod unpause">Copy</button></div>
     `;
   }
 
@@ -250,14 +250,14 @@
     renderSparkline($("#spark-events"), evPts, "var(--ember)", "rgba(242,116,53,0.14)", 4);
 
     // Col 2: Fleet Vitality & Immunity
-    const hCells = s.counts?.healthy_cells || 0;
-    const tCells = s.counts?.total_cells || 0;
-    const cellsEl = $("#cells-fig");
-    cellsEl.innerHTML = `${hCells}<small>/${tCells || "–"}</small>`;
-    cellsEl.className = "hero-fig " + (tCells > 0 && hCells === tCells ? "ok" : hCells > 0 ? "warn" : "err");
+    const hNodes = s.counts?.healthy_nodes || 0;
+    const tNodes = s.counts?.total_nodes || 0;
+    const nodesEl = $("#nodes-fig");
+    nodesEl.innerHTML = `${hNodes}<small>/${tNodes || "–"}</small>`;
+    nodesEl.className = "hero-fig " + (tNodes > 0 && hNodes === tNodes ? "ok" : hNodes > 0 ? "warn" : "err");
 
-    const maxAge = (s.cells || []).reduce((m, c) => Math.max(m, c.age_seconds || 0), 0);
-    $("#oldest-hb").textContent = tCells ? `oldest hb: ${fmtAge(maxAge)}` : "oldest hb: —";
+    const maxAge = (s.nodes || []).reduce((m, c) => Math.max(m, c.age_seconds || 0), 0);
+    $("#oldest-hb").textContent = tNodes ? `oldest hb: ${fmtAge(maxAge)}` : "oldest hb: —";
     const abV = s.counts?.antibodies_verified || 0;
     const abP = s.counts?.antibodies_provisional || 0;
     const abR = s.counts?.antibodies_relapsed || 0;
@@ -265,19 +265,19 @@
     const abTot = s.counts?.antibodies_total || 0;
     $("#ab-summary").textContent = `antibodies: ${abTot} (${abV} verified${abR ? `, ${abR} relapsed` : ""})`;
 
-    const healthyCount = hCells;
-    const inhCount = (s.cells || []).filter((c) => c.active_inhibit && c.healthy).length;
-    const degCount = Math.max(0, tCells - healthyCount);
+    const healthyCount = hNodes;
+    const inhCount = (s.nodes || []).filter((c) => c.active_inhibit && c.healthy).length;
+    const degCount = Math.max(0, tNodes - healthyCount);
     const ociTotal = (s.wardens || []).reduce((n, w) => n + (w.oci_apps?.length || 0), 0);
     const segTot = Math.max(1, healthyCount + degCount + ociTotal);
     $("#domain-seg").innerHTML = `
-      <i style="width:${((healthyCount - inhCount) / segTot) * 100}%;background:var(--ok)" title="Healthy cells: ${healthyCount - inhCount}"></i>
+      <i style="width:${((healthyCount - inhCount) / segTot) * 100}%;background:var(--ok)" title="Healthy nodes: ${healthyCount - inhCount}"></i>
       <i style="width:${(inhCount / segTot) * 100}%;background:var(--warn)" title="Inhibited: ${inhCount}"></i>
       <i style="width:${(degCount / segTot) * 100}%;background:var(--err)" title="Degraded: ${degCount}"></i>
       <i style="width:${(ociTotal / segTot) * 100}%;background:var(--violet)" title="Observed OCI apps: ${ociTotal}"></i>
     `;
     $("#domain-legend").innerHTML = `
-      <span><i class="sw ok"></i> Cells <b>${hCells}/${tCells}</b></span>
+      <span><i class="sw ok"></i> Nodes <b>${hNodes}/${tNodes}</b></span>
       <span><i class="sw violet"></i> Verified Ab <b>${abV}</b></span>
       <span><i class="sw info"></i> Legacy/Prov <b>${abL + abP}</b></span>
       <span><i class="sw err"></i> Relapsed <b>${abR}</b></span>
@@ -288,12 +288,12 @@
     renderSparkline($("#spark-pf"), s.sparklines?.pf_states_60m || [], "var(--info)", "rgba(91,155,213,0.14)", 10);
   }
 
-  /* ---------- Interactive cellular topology ---------- */
-  function cellTone(cell) {
-    if (!cell) return "unknown";
-    if (cell.safe_island || !cell.healthy || cell.stale || cell.paused) return "err";
-    if (cell.active_healing) return "ember";
-    if (cell.active_inhibit) return "warn";
+  /* ---------- Interactive rhizome topology ---------- */
+  function nodeTone(node) {
+    if (!node) return "unknown";
+    if (node.safe_island || !node.healthy || node.stale || node.paused) return "err";
+    if (node.active_healing) return "ember";
+    if (node.active_inhibit) return "warn";
     return "ok";
   }
 
@@ -305,7 +305,7 @@
   }
 
   function renderTopology(s) {
-    const cells = new Map((s.cells || []).map((c) => [c.host, c]));
+    const nodes = new Map((s.nodes || []).map((c) => [c.host, c]));
     const wardens = new Map((s.wardens || []).map((w) => [w.host, w]));
     const quorum = s.quorum || {};
     const replicas = new Map((quorum.replicas || []).map((r) => [r.name, r]));
@@ -318,7 +318,7 @@
       for (const name of s.expected?.brokers || []) peers.add(name);
     }
     $("#topo-peers").innerHTML = [...peers].sort().map((name) => {
-      const host = name.replace(/^celld-/, "");
+      const host = name.replace(/^rhizod-/, "");
       const leader = quorum.leader === name;
       const rep = replicas.get(name);
       const online = s.nats_connected && (leader || (rep && !rep.offline));
@@ -330,43 +330,43 @@
     // Keep the scroll container in place across snapshots as each domain grows.
     const domains = new Set([...(s.expected?.hypervisors || []), ...wardens.keys()]);
     const guests = new Map();
-    for (const c of cells.values()) {
+    for (const c of nodes.values()) {
       if (domains.has(c.hypervisor) && c.host !== c.hypervisor) guests.set(c.host, c.hypervisor);
     }
     $("#topo-domains").innerHTML = Array.from(domains, (host) => {
       const w = wardens.get(host);
-      const tone = w ? (w.up && w.zpool_healthy ? "ok" : "err") : cellTone(cells.get(host));
+      const tone = w ? (w.up && w.zpool_healthy ? "ok" : "err") : nodeTone(nodes.get(host));
       const warden = topoNode(host, `${host} Domain`, tone,
         `${host} Warden · zpool ${w?.zpool_healthy ? "healthy" : "check"} · armed ${w?.armed_rollbacks ?? 0}`);
-      const cellNodes = [];
+      const guestNodes = [];
       for (const [name, parent] of guests) {
         if (parent !== host) continue;
-        const c = cells.get(name);
+        const c = nodes.get(name);
         const status = c ? `${c.healthy ? "healthy" : "degraded"} · hb ${fmtAge(c.age_seconds)}` : "no hb";
-        cellNodes.push(topoNode(name, name, cellTone(c), `${name} Cell · ${status}`));
+        guestNodes.push(topoNode(name, name, nodeTone(c), `${name} Node · ${status}`));
       }
       const apps = (w?.oci_apps || []).map((o) =>
         topoNode(host, o.name, o.running && o.healthy ? "violet" : "err",
           `${o.name} (${host} OCI, observe_only) · ${o.running ? "running" : "stopped"} / ${o.healthy ? "healthy" : "unhealthy"}`));
       return `<div class="topo-domain">
         ${warden}
-        <div class="topo-children">${cellNodes.join("")}</div>
+        <div class="topo-children">${guestNodes.join("")}</div>
         ${apps.length ? `<div class="topo-heading topo-apps">OCI apps · ${apps.length}</div>
           <div class="topo-children">${apps.join("")}</div>` : ""}
       </div>`;
     }).join("");
 
     const pf = s.perimeter;
-    const fwOK = pf?.available ? pf.pf_enabled && pf.dns_ok : cells.get("firewall")?.healthy;
+    const fwOK = pf?.available ? pf.pf_enabled && pf.dns_ok : nodes.get("firewall")?.healthy;
     const details = pf?.available
       ? `PF ${pf.pf_unknown ? "unknown" : pf.pf_enabled ? Math.round(pf.pf_states) + " states" : "off"} · DNS ${pf.dns_ok ? "OK" : "FAIL"}`
       : "Perimeter metrics unavailable";
-    const brokerHosts = new Set([...peers].map((name) => name.replace(/^celld-/, "")));
+    const brokerHosts = new Set([...peers].map((name) => name.replace(/^rhizod-/, "")));
     const extras = [];
-    for (const c of [...cells.values()].sort((a, b) => a.host.localeCompare(b.host))) {
+    for (const c of [...nodes.values()].sort((a, b) => a.host.localeCompare(b.host))) {
       if (c.host === "firewall" || domains.has(c.host) || guests.has(c.host) || brokerHosts.has(c.host)) continue;
       const status = `${c.healthy ? "healthy" : "degraded"} · hb ${fmtAge(c.age_seconds)}`;
-      extras.push(topoNode(c.host, c.host, cellTone(c), `${c.host} (${c.hypervisor || "external"} RO) · ${status}`));
+      extras.push(topoNode(c.host, c.host, nodeTone(c), `${c.host} (${c.hypervisor || "external"} RO) · ${status}`));
     }
     $("#topo-firewall").innerHTML = [
       topoNode("firewall", "firewall", fwOK ? "ok" : "warn", `firewall (FreeBSD RO) · ${details}`),
@@ -381,7 +381,7 @@
 
   /* ---------- Dock Panes ---------- */
   function renderDockCounts(s) {
-    $("#cnt-cells").textContent = String(s.cells?.length || 0);
+    $("#cnt-nodes").textContent = String(s.nodes?.length || 0);
     $("#cnt-wardens").textContent = String(s.wardens?.length || 0);
     $("#cnt-proposals").textContent = String(s.proposals?.length || 0);
     $("#cnt-antibodies").textContent = String(s.antibodies?.length || 0);
@@ -391,7 +391,7 @@
 
   function renderActiveDockPane(s) {
     renderDockCounts(s);
-    if (activeTab === "cells") renderCellsPane(s);
+    if (activeTab === "nodes") renderNodesPane(s);
     else if (activeTab === "wardens") renderWardensPane(s);
     else if (activeTab === "proposals") renderProposalsPane(s);
     else if (activeTab === "antibodies") renderAntibodiesPane(s);
@@ -399,15 +399,15 @@
     else if (activeTab === "stream") renderStreamPane();
   }
 
-  function renderCellsPane(s) {
-    const rows = (s.cells || []).filter((c) => !hostFilter || c.host === hostFilter);
+  function renderNodesPane(s) {
+    const rows = (s.nodes || []).filter((c) => !hostFilter || c.host === hostFilter);
     if (!rows.length) {
-      $("#pane-cells").innerHTML = `<div class="pane-empty">${s.nats_connected ? "No matching cells reporting heartbeats." : "Waiting for NATS mTLS connection to list cell heartbeats."}</div>`;
+      $("#pane-nodes").innerHTML = `<div class="pane-empty">${s.nats_connected ? "No matching nodes reporting heartbeats." : "Waiting for NATS mTLS connection to list node heartbeats."}</div>`;
       return;
     }
-    $("#pane-cells").innerHTML = `
+    $("#pane-nodes").innerHTML = `
       <table class="data-table">
-        <thead><tr><th>Cell</th><th>Hypervisor</th><th>Health</th><th class="num">HB Age</th><th>Watched Units / Info</th><th>Flags</th></tr></thead>
+        <thead><tr><th>Node</th><th>Hypervisor</th><th>Health</th><th class="num">HB Age</th><th>Watched Units / Info</th><th>Flags</th></tr></thead>
         <tbody>${rows.map((c) => {
           const unitTags = (c.watched_units || []).map((u) =>
             `<span class="badge ${u.healthy ? "ok" : "err"}">${esc(u.unit)}</span>`).join(" ");
@@ -428,7 +428,7 @@
             const cls = c.update_result === "ok" ? "ok" : (c.update_result === "failed" || c.update_result === "unhealthy") ? "err" : "warn";
             flags.push(`<span class="badge ${cls}">UPD ${esc(c.update_result)}</span>`);
           }
-          return `<tr class="clickable" data-cell="${esc(c.host)}">
+          return `<tr class="clickable" data-node="${esc(c.host)}">
             <td class="mono"><b>${esc(c.host)}</b></td>
             <td class="mono c-muted">${esc(c.hypervisor || "—")}</td>
             <td><span class="badge ${c.healthy ? "ok" : "err"}">${c.healthy ? "HEALTHY" : c.stale ? "STALE" : "DEGRADED"}</span></td>
@@ -489,7 +489,7 @@
           <tr class="clickable" data-inc="${esc(p.incident_id)}" data-sub="diff">
             <td class="mono">${esc(shortID(p.proposal_id))}</td>
             <td class="mono">${esc(p.host)}</td>
-            <td class="mono cell-wrap">${esc((p.files || []).join(", ") || "—")}</td>
+            <td class="mono __SHIELD_NODE_WRAP__">${esc((p.files || []).join(", ") || "—")}</td>
             <td><span class="badge ${OUTCOME_CLASS[p.status] || "muted"}">${esc(p.status)}</span></td>
             <td class="mono c-muted">${esc(p.reviewer_host || "—")}</td>
             <td class="mono">${esc(shortSHA(p.commit_sha))}</td>
@@ -518,8 +518,8 @@
             <td class="mono"><b>${esc(a.host)}</b><div class="c-muted">${esc(a.unit)}</div></td>
             <td><span class="badge ${outCls}">${esc(a.outcome)}</span></td>
             <td><span class="badge ${stCls}">${esc(a.status)}</span></td>
-            <td class="cell-wrap mono" title="${esc(a.error_sig)}">${esc(a.error_sig || "—")}</td>
-            <td class="cell-wrap" title="${esc(a.fix_summary)}">${esc(a.fix_summary || "—")}</td>
+            <td class="__SHIELD_NODE_WRAP__ mono" title="${esc(a.error_sig)}">${esc(a.error_sig || "—")}</td>
+            <td class="__SHIELD_NODE_WRAP__" title="${esc(a.fix_summary)}">${esc(a.fix_summary || "—")}</td>
             <td class="mono c-muted">${esc(a.model || "—")}</td>
             <td class="mono c-muted">${fmtDateTime(a.ts)}</td>
           </tr>`;
@@ -530,7 +530,7 @@
   function renderPerimeterPane(s) {
     const p = s.perimeter || {};
     if (!p.available) {
-      $("#pane-perimeter").innerHTML = `<div class="pane-empty">No FreeBSD perimeter metrics (celld_perimeter_*) available from Prometheus yet.</div>`;
+      $("#pane-perimeter").innerHTML = `<div class="pane-empty">No FreeBSD perimeter metrics (rhizod_perimeter_*) available from Prometheus yet.</div>`;
       return;
     }
     $("#pane-perimeter").innerHTML = `
@@ -585,7 +585,7 @@
   /* ---------- Footer Ticker ---------- */
   function renderFooter(s) {
     const q = s.quorum || {};
-    $("#foot-summary").textContent = `${q.online_replicas || 0}/${q.configured_replicas || 0} Raft · ${s.counts?.healthy_cells || 0}/${s.counts?.total_cells || 0} cells · ${s.counts?.antibodies_total || 0} antibodies · RO mTLS`;
+    $("#foot-summary").textContent = `${q.online_replicas || 0}/${q.configured_replicas || 0} Raft · ${s.counts?.healthy_nodes || 0}/${s.counts?.total_nodes || 0} nodes · ${s.counts?.antibodies_total || 0} antibodies · RO mTLS`;
     const latest = liveEvents[liveEvents.length - 1];
     if (latest) {
       $("#ticker-text").textContent = `${fmtTime(latest.ts)}  ${latest.host || "mesh"}  ${latest.summary}`;
@@ -857,8 +857,8 @@
       if (id) { setView("incidents"); selectIncident(id, sub); }
       return;
     }
-    const cellRow = e.target.closest("tr[data-cell]");
-    if (cellRow) setHostFilter(cellRow.dataset.cell);
+    const nodeRow = e.target.closest("tr[data-node]");
+    if (nodeRow) setHostFilter(nodeRow.dataset.node);
   });
 
   $("#inc-rows").addEventListener("click", (e) => {
@@ -895,7 +895,7 @@
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (activeView === "console") {
-      const tabs = ["cells", "wardens", "proposals", "antibodies", "perimeter", "stream"];
+      const tabs = ["nodes", "wardens", "proposals", "antibodies", "perimeter", "stream"];
       if (e.key >= "1" && e.key <= "6") setDockTab(tabs[Number(e.key) - 1]);
       else if (e.key.toLowerCase() === "l") setDockTab("stream");
     } else {

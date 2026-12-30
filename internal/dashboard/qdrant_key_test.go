@@ -22,10 +22,10 @@ func TestQdrantKey(t *testing.T) {
 	if err := os.WriteFile(file, []byte("k1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CELLDASH_QDRANT_URL", srv.URL)
-	for env, want := range map[string]bool{"": false, "CELLDASH_QDRANT_KEY=k1": true, "CELLDASH_QDRANT_KEY=k2": false, "CELLDASH_QDRANT_KEY_FILE=" + file: true} {
-		t.Setenv("CELLDASH_QDRANT_KEY", "")
-		t.Setenv("CELLDASH_QDRANT_KEY_FILE", "")
+	t.Setenv("RHIZODASH_QDRANT_URL", srv.URL)
+	for env, want := range map[string]bool{"": false, "RHIZODASH_QDRANT_KEY=k1": true, "RHIZODASH_QDRANT_KEY=k2": false, "RHIZODASH_QDRANT_KEY_FILE=" + file: true} {
+		t.Setenv("RHIZODASH_QDRANT_KEY", "")
+		t.Setenv("RHIZODASH_QDRANT_KEY_FILE", "")
 		for i := range env {
 			if env[i] == '=' {
 				t.Setenv(env[:i], env[i+1:])

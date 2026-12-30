@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // day is a time on the evening of these tests.
@@ -66,7 +66,7 @@ func TestGroupRemembersABadUpdate(t *testing.T) {
 	if !strings.Contains(node2.k.waits, "the update of peer node1 went wrong") {
 		t.Error(node2.k.waits)
 	}
-	node1.start() // it outlives the cell
+	node1.start() // it outlives the node
 	if c := node1.k.Care(); c.Update != Unhealthy || !strings.Contains(node1.k.Text(), "the group of this host waits") {
 		t.Errorf("%+v\n%s", c, node1.k.Text())
 	}
@@ -135,7 +135,7 @@ func TestBadUpdateEnds(t *testing.T) {
 	if !node2.k.Begin(node2.sit, day(22, 21)) {
 		t.Error("the next one does not begin", node2.k.waits)
 	}
-	node1.start() // it outlives the cell
+	node1.start() // it outlives the node
 	if c := node1.k.Care(); c.Update != OK {
 		t.Errorf("%+v", c)
 	}

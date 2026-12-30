@@ -1,4 +1,4 @@
-// Package budget counts restarts and repair sessions on disk. The limits hold across a restart of celld, a crash
+// Package budget counts restarts and repair sessions on disk. The limits hold across a restart of rhizod, a crash
 // and a reboot, and for all programs of a host together. What cannot be counted is not done.
 package budget
 
@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/durable"
 )
 
-// DefaultFile is shared by the Cell and the Warden of a host.
-const DefaultFile = "/var/lib/celld/budgets.json"
+// DefaultFile is shared by the Node and the Warden of a host.
+const DefaultFile = "/var/lib/rhizod/budgets.json"
 
 // forget is the age at which times are dropped that no charge asks for any more.
 const forget = 7 * 24 * time.Hour
@@ -82,7 +82,7 @@ func (l *Ledger) note(err error) error {
 	if err != nil {
 		err = fmt.Errorf("%w: %w", ErrUncounted, err)
 		if l.fail == nil || l.fail.Error() != err.Error() {
-			log.Printf("celld: %v", err)
+			log.Printf("rhizod: %v", err)
 		}
 	}
 	l.fail = err
@@ -227,5 +227,5 @@ func (l *Ledger) Metrics(role string) string {
 		}
 		l.mu.Unlock()
 	}
-	return fmt.Sprintf("# HELP celld_budget_usable 0 if restarts cannot be counted, which stops them.\n# TYPE celld_budget_usable gauge\ncelld_budget_usable{role=%q} %d\n", role, ok)
+	return fmt.Sprintf("# HELP rhizod_budget_usable 0 if restarts cannot be counted, which stops them.\n# TYPE rhizod_budget_usable gauge\nrhizod_budget_usable{role=%q} %d\n", role, ok)
 }

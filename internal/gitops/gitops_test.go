@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/control/controltest"
-	"celld/internal/envelope"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 	"gopkg.in/yaml.v3"
 )
 
@@ -76,7 +76,7 @@ func TestTwoKeyPeerGitOps(t *testing.T) {
 	trustPath := filepath.Join(dir, "trusted.yaml")
 	trustData, _ := yaml.Marshal(map[string]any{
 		"hosts": []TrustedHost{
-			{Host: "node1", Hypervisor: "hv1", PubKeyB64: node1Pub, Roles: []string{envelope.Cell}},
+			{Host: "node1", Hypervisor: "hv1", PubKeyB64: node1Pub, Roles: []string{envelope.Node}},
 			{Host: "node3", Hypervisor: "hv2", PubKeyB64: node3Pub, Roles: []string{envelope.Reviewer}},
 			{Host: "mgmt1", Hypervisor: "hv2", PubKeyB64: monPub, Roles: []string{envelope.Steward}},
 		},
@@ -261,7 +261,7 @@ func TestTwoKeyPeerGitOps(t *testing.T) {
 	if _, files, err := s.undo(context.Background(), u); err != nil || len(files) != 1 || read() != "BROKEN_FLAG=1\n" || git("status", "--porcelain") != "" {
 		t.Fatalf("undo: %v, %v, %q", err, files, read())
 	}
-	if msg := git("log", "-1", "--format=%B"); !strings.HasPrefix(msg, "celld-undo(node1): ") || !strings.Contains(msg, "Undoes-Commit: "+merged) {
+	if msg := git("log", "-1", "--format=%B"); !strings.HasPrefix(msg, "rhizod-undo(node1): ") || !strings.Contains(msg, "Undoes-Commit: "+merged) {
 		t.Fatal(msg)
 	}
 	refused("the same again", "changed again", u)

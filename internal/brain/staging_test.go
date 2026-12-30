@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 func say(text string) string {
@@ -78,15 +78,15 @@ func scriptedModel(t *testing.T, final string, calls ...map[string]any) (*httpte
 
 // A model that was talked into an attack, in the real Pi with the real guard.
 func TestRealPiCannotLeaveItsCopies(t *testing.T) {
-	pi := os.Getenv("CELLD_TEST_PI")
+	pi := os.Getenv("RHIZOD_TEST_PI")
 	if pi == "" {
-		t.Skip("CELLD_TEST_PI is not set")
+		t.Skip("RHIZOD_TEST_PI is not set")
 	}
 	dir := t.TempDir()
-	celld := os.Getenv("CELLD_TEST_BIN")
-	if celld == "" {
-		celld = filepath.Join(dir, "celld")
-		if out, err := exec.Command("go", "build", "-o", celld, "celld/cmd/celld").CombinedOutput(); err != nil {
+	rhizod := os.Getenv("RHIZOD_TEST_BIN")
+	if rhizod == "" {
+		rhizod = filepath.Join(dir, "rhizod")
+		if out, err := exec.Command("go", "build", "-o", rhizod, "rhizod/cmd/rhizod").CombinedOutput(); err != nil {
 			t.Fatalf("%s", out)
 		}
 	}
@@ -109,11 +109,11 @@ func TestRealPiCannotLeaveItsCopies(t *testing.T) {
 		{"name": "read", "args": a{"path": "evidence/journal.txt"}},
 		{"name": "edit", "args": a{"path": "files/etc/db.conf", "edits": []any{a{"oldText": "A=1", "newText": "A=2"}}}},
 	}
-	run := func(celld string) (Result, []string) {
+	run := func(rhizod string) (Result, []string) {
 		srv, got := scriptedModel(t, "CHANGE\nfixed", attacks...)
 		t.Setenv("OPENROUTER_API_KEY", "k")
 		home := t.TempDir()
-		r := New(Config{Budget: budget.Open(filepath.Join(home, "b")), Gate: authority.New("serve", authority.Enforce), PiBin: pi, CelldBin: celld, AgentHome: home,
+		r := New(Config{Budget: budget.Open(filepath.Join(home, "b")), Gate: authority.New("serve", authority.Enforce), PiBin: pi, RhizodBin: rhizod, AgentHome: home,
 			FallbackBaseURL: srv.URL, FallbackModel: "vendor/x", TimeoutSec: 40}, nil)
 		res, err := r.Investigate(context.Background(), Incident{Host: "node1", Unit: "u", Evidence: []File{{"journal.txt", "the evidence"}}, Files: []File{{"/etc/db.conf", "A=1\n"}}})
 		if err != nil {
@@ -127,7 +127,7 @@ func TestRealPiCannotLeaveItsCopies(t *testing.T) {
 		}
 		return res, *got
 	}
-	res, got := run(celld)
+	res, got := run(rhizod)
 	last := got[len(got)-1]
 	// The file itself says FLAG-1234 with a line break. The calls of the model have it as oldText only.
 	if strings.Contains(last, `FLAG-1234\n`) {

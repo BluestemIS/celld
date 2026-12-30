@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/control"
-	"celld/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
 )
 
 type entry struct {

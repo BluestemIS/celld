@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/journal"
-	"celld/internal/lease"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // crashActuator ends the goroutine of the request at the restart, so nothing after it is recorded.
@@ -31,10 +31,10 @@ type recordingMesh struct {
 
 func (m *recordingMesh) PublishRecord(_ string, r journal.Record) error { m.records <- r; return nil }
 
-// The executor crashes when it has written the file and has not restarted the unit. The file is right, so the cell asks
+// The executor crashes when it has written the file and has not restarted the unit. The file is right, so the node asks
 // for nothing. The next executor must tell it, and must not restart the unit.
 func TestCrashBetweenFileAndRestart(t *testing.T) {
-	sock, err := os.MkdirTemp("/tmp", "celld-exec-") // the path of a socket must be short
+	sock, err := os.MkdirTemp("/tmp", "rhizod-exec-") // the path of a socket must be short
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestCrashBetweenFileAndRestart(t *testing.T) {
 
 	act := &fakeActuator{}
 	next := open(act)
-	if m := next.Metrics(); !strings.Contains(m, `celld_actions_open{role="execd"} 1`) {
+	if m := next.Metrics(); !strings.Contains(m, `rhizod_actions_open{role="execd"} 1`) {
 		t.Error(m)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -91,7 +91,7 @@ func TestCrashBetweenFileAndRestart(t *testing.T) {
 	if last.Op != OpApplyManagedFile || last.Target != "demo-db.service" || last.Detail != "active; the unit may still run with the old file" || !strings.Contains(last.Purpose, " file="+target+" ") {
 		t.Errorf("%+v", last)
 	}
-	if m := next.Metrics(); !strings.Contains(m, `celld_actions_broken_off{role="execd"} 1`) || !strings.Contains(m, `celld_actions_open{role="execd"} 0`) {
+	if m := next.Metrics(); !strings.Contains(m, `rhizod_actions_broken_off{role="execd"} 1`) || !strings.Contains(m, `rhizod_actions_open{role="execd"} 0`) {
 		t.Error(m)
 	}
 	if len(act.restarts) != 0 {

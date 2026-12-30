@@ -14,12 +14,12 @@ func TestSignedMaintenanceException(t *testing.T) {
 	steward.now = f.clock
 	warden := NewSigner("hv1", Warden, f.priv["hv1"])
 	warden.now = f.clock
-	cell := NewSigner("node1", Cell, f.priv["node1"])
-	cell.now = f.clock
+	node := NewSigner("node1", Node, f.priv["node1"])
+	node.now = f.clock
 
-	// Cells and Wardens may not sign maintenance exceptions.
-	if _, err := cell.SignMaintenanceException("exc-0", "db1", "database.service", []string{"restart_unit"}, "upgrade", 15*time.Minute); err == nil {
-		t.Fatal("expected cell signer to be refused")
+	// Nodes and Wardens may not sign maintenance exceptions.
+	if _, err := node.SignMaintenanceException("exc-0", "db1", "database.service", []string{"restart_unit"}, "upgrade", 15*time.Minute); err == nil {
+		t.Fatal("expected node signer to be refused")
 	}
 	if _, err := warden.SignMaintenanceException("exc-w", "db1", "database.service", []string{"restart_unit"}, "upgrade", 15*time.Minute); err == nil {
 		t.Fatal("expected warden signer to be refused")

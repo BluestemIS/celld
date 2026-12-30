@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // Results of an update that the host has carried out by itself.
@@ -71,7 +71,7 @@ type Attempt struct {
 	Wanted    time.Time `json:"wanted,omitzero"`    // since when a restart is due
 	Asked     time.Time `json:"asked,omitzero"`     // when the executor was asked for it
 	Restarted time.Time `json:"restarted,omitzero"` // when the host has started again
-	Seen      time.Time `json:"seen,omitzero"`      // when the cell was back
+	Seen      time.Time `json:"seen,omitzero"`      // when the node was back
 
 	Request     string `json:"request,omitempty"` // for a snapshot
 	HasSnapshot bool   `json:"has_snapshot,omitempty"`
@@ -83,7 +83,7 @@ func (u *Attempt) open() bool {
 	return u.Result == Running || u.Result == Checking || u.Result == Restarting
 }
 
-// InWindow reports whether t is inside the window. The executor asks it too, because it does not rely on the cell.
+// InWindow reports whether t is inside the window. The executor asks it too, because it does not rely on the node.
 func (c Config) InWindow(t time.Time) (bool, error) {
 	if err := c.defaults(); err != nil {
 		return false, err
@@ -144,7 +144,7 @@ func (k *Keeper) Begin(sit Situation, now time.Time) bool {
 		k.st.Update.Request = protocol.NewIncidentID()
 	}
 	if err := k.save(); err != nil {
-		// Without the note, a restarted cell would update again and again.
+		// Without the note, a restarted node would update again and again.
 		k.st.Update = old
 		k.tell(sit.Host, "selfcare_update", "waits", "cannot save the state: "+err.Error())
 		return false
@@ -453,7 +453,7 @@ func (k *Keeper) Request() string {
 	return k.st.Update.Request
 }
 
-// HasSnapshot notes that the Warden has one. Without the note on disk a restarted cell would take itself for rolled back.
+// HasSnapshot notes that the Warden has one. Without the note on disk a restarted node would take itself for rolled back.
 func (k *Keeper) HasSnapshot() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()

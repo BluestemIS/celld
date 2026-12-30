@@ -1,0 +1,41 @@
+[Unit]
+Description=rhizod reviewer
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/rhizod reviewer -c /etc/rhizod/reviewer.yaml
+User=rhizod-review
+Group=rhizod-review
+Restart=always
+RestartSec=5
+UMask=0077
+StateDirectory=rhizod/review
+# 0711: node_exporter can follow a link to the metrics file and can list nothing.
+StateDirectoryMode=0711
+WorkingDirectory=/var/lib/rhizod/review
+EnvironmentFile=-/etc/rhizod/rhizod.env
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

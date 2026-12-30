@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/durable"
-	"celld/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/journal"
 )
 
 // fileStore lets several processes share the records.

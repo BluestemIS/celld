@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/envelope"
-	"celld/internal/lease"
-	"celld/internal/protocol"
-	"celld/internal/warden"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/warden"
 )
 
 // realIncus works on one instance only, writes down what it does, and ends the process at one point.
@@ -63,13 +63,13 @@ func (r realIncus) DeleteSnapshot(c context.Context, i, n string) error {
 }
 func (r realIncus) RestartInstance(context.Context, string) error { panic("not part of this test") }
 
-// TestRealIncus needs a disposable, running container, whose name it gets in CELLD_TEST_INCUS. The mesh is its own.
+// TestRealIncus needs a disposable, running container, whose name it gets in RHIZOD_TEST_INCUS. The mesh is its own.
 //
-//	go test -c -o warden.test ./internal/warden && sudo CELLD_TEST_INCUS=celld-test ./warden.test -test.v -test.run '^TestRealIncus$'
+//	go test -c -o warden.test ./internal/warden && sudo RHIZOD_TEST_INCUS=rhizod-test ./warden.test -test.v -test.run '^TestRealIncus$'
 func TestRealIncus(t *testing.T) {
-	guest := os.Getenv("CELLD_TEST_INCUS")
+	guest := os.Getenv("RHIZOD_TEST_INCUS")
 	if guest == "" {
-		t.Skip("CELLD_TEST_INCUS is not set")
+		t.Skip("RHIZOD_TEST_INCUS is not set")
 	}
 	incus := func(args ...string) string {
 		t.Helper()
@@ -83,7 +83,7 @@ func TestRealIncus(t *testing.T) {
 		out, _ := exec.Command("incus", "list", "^"+guest+"$", "-f", "csv", "-c", "s").Output()
 		return strings.TrimSpace(string(out)) == "RUNNING"
 	}
-	if incus("config", "get", guest, "user.celld-disposable") != "true" {
+	if incus("config", "get", guest, "user.rhizod-disposable") != "true" {
 		t.Fatal(guest, "is not marked as disposable")
 	}
 	for i, c := range []struct {
@@ -121,7 +121,7 @@ func TestRealIncus(t *testing.T) {
 			run := func() *exec.Cmd {
 				arg, _ := json.Marshal(ch)
 				cmd := exec.Command(os.Args[0], "-test.run=^TestWardenProcess$")
-				cmd.Env = append(os.Environ(), "CELLD_TEST_WARDEN="+string(arg))
+				cmd.Env = append(os.Environ(), "RHIZOD_TEST_WARDEN="+string(arg))
 				cmd.Stderr = os.Stderr
 				_ = os.Remove(ch.Dir + "/warden.prom")
 				if err := cmd.Start(); err != nil {
@@ -139,7 +139,7 @@ func TestRealIncus(t *testing.T) {
 			dir := lease.DirFor(ch.Dir + "/budgets.json")
 			p := run()
 			stop, done := make(chan struct{}), make(chan struct{})
-			go func() { // the cell of the guest
+			go func() { // the node of the guest
 				defer close(done)
 				for {
 					if running() {

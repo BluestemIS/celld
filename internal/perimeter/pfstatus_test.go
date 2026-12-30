@@ -80,14 +80,14 @@ func TestUnknownPFIsNotDisabled(t *testing.T) {
 	if snap.Healthy || snap.Units["pf"] != "unknown" || len(s.unhealthy) != 0 {
 		t.Errorf("%+v %v", snap, s.unhealthy)
 	}
-	if m := read(); !strings.Contains(m, "celld_perimeter_pf_known 0\n") || strings.Contains(m, "celld_perimeter_pf_enabled ") {
+	if m := read(); !strings.Contains(m, "rhizod_perimeter_pf_known 0\n") || strings.Contains(m, "rhizod_perimeter_pf_enabled ") {
 		t.Error(m)
 	}
 	probe.st, probe.err = PFStatus{Enabled: true, States: 7}, nil
 	if snap = s.PollOnce(context.Background()); !snap.Healthy || snap.Units["pf"] != "enabled" {
 		t.Errorf("%+v", snap)
 	}
-	if m := read(); !strings.Contains(m, "celld_perimeter_pf_known 1\n") || !strings.Contains(m, "celld_perimeter_pf_enabled 1\n") {
+	if m := read(); !strings.Contains(m, "rhizod_perimeter_pf_known 1\n") || !strings.Contains(m, "rhizod_perimeter_pf_enabled 1\n") {
 		t.Error(m)
 	}
 	probe.st = PFStatus{Detail: "disabled"}

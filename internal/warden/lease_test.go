@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/lease"
-	"celld/internal/protocol"
-	"celld/internal/warden"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/warden"
 )
 
 func leaseReq(id string, after int) warden.SnapshotRequest {
@@ -80,8 +80,8 @@ func TestWardenStart(t *testing.T) {
 	_ = l.Act(ctx, "restart", "app", nil, func(context.Context) error { cancel(); return nil })
 	l.Release()
 	startWarden(t, env, wnc, warden.Config{PollIntervalSec: 60}, fake)
-	waitMetric(t, env, `celld_actions_open{role="warden"} 0`)
-	waitMetric(t, env, `celld_actions_broken_off{role="warden"} 1`)
+	waitMetric(t, env, `rhizod_actions_open{role="warden"} 0`)
+	waitMetric(t, env, `rhizod_actions_broken_off{role="warden"} 1`)
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
 	if len(fake.restarted) != 0 {

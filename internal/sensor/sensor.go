@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/durable"
 )
 
 // Unknown is the state of a unit that nobody could read. It is no reason to do anything to the unit.
@@ -183,43 +183,43 @@ func (m *Metrics) Flush(extra ...string) error {
 	}
 	m.mu.Lock()
 	var b strings.Builder
-	b.WriteString("# HELP celld_up Always 1 when celld is running.\n")
-	b.WriteString("# TYPE celld_up gauge\n")
-	b.WriteString("celld_up 1\n")
-	b.WriteString("# HELP celld_nats_connected 1 when connected to NATS JetStream over mTLS.\n")
-	b.WriteString("# TYPE celld_nats_connected gauge\n")
-	fmt.Fprintf(&b, "celld_nats_connected %d\n", boolVal(m.connected))
-	b.WriteString("# HELP celld_paused 1 when global or host kill-switch is active.\n")
-	b.WriteString("# TYPE celld_paused gauge\n")
-	fmt.Fprintf(&b, "celld_paused %d\n", boolVal(m.paused))
-	b.WriteString("# HELP celld_safe_island 1 when celld is failing closed due to lost quorum.\n")
-	b.WriteString("# TYPE celld_safe_island gauge\n")
-	fmt.Fprintf(&b, "celld_safe_island %d\n", boolVal(m.safeIsland))
+	b.WriteString("# HELP rhizod_up Always 1 when rhizod is running.\n")
+	b.WriteString("# TYPE rhizod_up gauge\n")
+	b.WriteString("rhizod_up 1\n")
+	b.WriteString("# HELP rhizod_nats_connected 1 when connected to NATS JetStream over mTLS.\n")
+	b.WriteString("# TYPE rhizod_nats_connected gauge\n")
+	fmt.Fprintf(&b, "rhizod_nats_connected %d\n", boolVal(m.connected))
+	b.WriteString("# HELP rhizod_paused 1 when global or host kill-switch is active.\n")
+	b.WriteString("# TYPE rhizod_paused gauge\n")
+	fmt.Fprintf(&b, "rhizod_paused %d\n", boolVal(m.paused))
+	b.WriteString("# HELP rhizod_safe_island 1 when rhizod is failing closed due to lost quorum.\n")
+	b.WriteString("# TYPE rhizod_safe_island gauge\n")
+	fmt.Fprintf(&b, "rhizod_safe_island %d\n", boolVal(m.safeIsland))
 
 	if len(m.unitHealthy) > 0 {
-		b.WriteString("# HELP celld_unit_healthy 1 when watched unit and probe are healthy.\n")
-		b.WriteString("# TYPE celld_unit_healthy gauge\n")
+		b.WriteString("# HELP rhizod_unit_healthy 1 when watched unit and probe are healthy.\n")
+		b.WriteString("# TYPE rhizod_unit_healthy gauge\n")
 		keys := make([]string, 0, len(m.unitHealthy))
 		for k := range m.unitHealthy {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			fmt.Fprintf(&b, "celld_unit_healthy{unit=%q} %d\n", k, boolVal(m.unitHealthy[k]))
+			fmt.Fprintf(&b, "rhizod_unit_healthy{unit=%q} %d\n", k, boolVal(m.unitHealthy[k]))
 		}
 	}
 	if len(m.actions) > 0 {
-		b.WriteString("# HELP celld_actions_total T1 reflex actions executed by celld.\n")
-		b.WriteString("# TYPE celld_actions_total counter\n")
+		b.WriteString("# HELP rhizod_actions_total T1 reflex actions executed by rhizod.\n")
+		b.WriteString("# TYPE rhizod_actions_total counter\n")
 		for k, v := range m.actions {
-			fmt.Fprintf(&b, "celld_actions_total{unit=%q,result=%q} %d\n", k.unit, k.result, v)
+			fmt.Fprintf(&b, "rhizod_actions_total{unit=%q,result=%q} %d\n", k.unit, k.result, v)
 		}
 	}
 	if len(m.inhibited) > 0 {
-		b.WriteString("# HELP celld_inhibited_total Times lateral inhibition suppressed a local restart.\n")
-		b.WriteString("# TYPE celld_inhibited_total counter\n")
+		b.WriteString("# HELP rhizod_inhibited_total Times lateral inhibition suppressed a local restart.\n")
+		b.WriteString("# TYPE rhizod_inhibited_total counter\n")
 		for k, v := range m.inhibited {
-			fmt.Fprintf(&b, "celld_inhibited_total{unit=%q,upstream=%q} %d\n", k.unit, k.upstream, v)
+			fmt.Fprintf(&b, "rhizod_inhibited_total{unit=%q,upstream=%q} %d\n", k.unit, k.upstream, v)
 		}
 	}
 	m.mu.Unlock()

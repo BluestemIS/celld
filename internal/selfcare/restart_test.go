@@ -182,7 +182,7 @@ func TestNoRestart(t *testing.T) {
 		r.looks(now, 1)
 		r.result(OK, needsRestart)
 	})
-	t.Run("nobody asks", func(t *testing.T) { // the cell only observes now
+	t.Run("nobody asks", func(t *testing.T) { // the node only observes now
 		r := newRestarting(t, nil)
 		r.looks(r.updated(), againAfter)
 		r.result(OK, needsRestart)
@@ -262,7 +262,7 @@ func TestRestartGoesWrong(t *testing.T) {
 			}
 			r.looks(now, 8)
 		}},
-		"does not go down, new cell": {Failed, "did not restart", false, func(r *restarting, now time.Time) {
+		"does not go down, new node": {Failed, "did not restart", false, func(r *restarting, now time.Time) {
 			if !r.k.RestartNow(r.sit, now) {
 				r.t.Fatal("does not ask")
 			}

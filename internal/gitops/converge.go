@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/envelope"
-	"celld/internal/executor"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nuid"
 )
@@ -24,7 +24,7 @@ type ManagedFile struct {
 	LocalPath string `yaml:"local_path"`
 }
 
-// PullConfig configures signed Pull-GitOps convergence for a host cell.
+// PullConfig configures signed Pull-GitOps convergence for a host node.
 type PullConfig struct {
 	Enabled      bool          `yaml:"pull_enabled"`
 	IntervalSec  int           `yaml:"pull_interval_sec"`
@@ -70,11 +70,11 @@ func (c *Converger) Run(ctx context.Context) error {
 	sub, err := c.nc.SubscribeAll(StateSubject(c.host), func(m *nats.Msg) {
 		st, err := c.receive(m)
 		if err != nil {
-			log.Printf("celld converge: %v", err)
+			log.Printf("rhizod converge: %v", err)
 			return
 		}
 		if _, err := c.applyState(ctx, st); err != nil {
-			log.Printf("celld converge: pushed apply failed: %v", err)
+			log.Printf("rhizod converge: pushed apply failed: %v", err)
 		}
 	})
 	if err != nil {
@@ -83,9 +83,9 @@ func (c *Converger) Run(ctx context.Context) error {
 	defer func() { _ = sub.Unsubscribe() }()
 
 	if _, sha, err := c.ConvergeOnce(ctx); err != nil {
-		log.Printf("celld converge: initial pull skipped/failed: %v", err)
+		log.Printf("rhizod converge: initial pull skipped/failed: %v", err)
 	} else if sha != "" {
-		log.Printf("celld converge: initial sync ok host=%s sha=%s", c.host, sha)
+		log.Printf("rhizod converge: initial sync ok host=%s sha=%s", c.host, sha)
 	}
 
 	ticker := time.NewTicker(time.Duration(c.cfg.IntervalSec) * time.Second)
@@ -96,7 +96,7 @@ func (c *Converger) Run(ctx context.Context) error {
 			return nil
 		case <-ticker.C:
 			if _, _, err := c.ConvergeOnce(ctx); err != nil {
-				log.Printf("celld converge: poll skipped/failed: %v", err)
+				log.Printf("rhizod converge: poll skipped/failed: %v", err)
 			}
 		}
 	}
@@ -117,7 +117,7 @@ func (c *Converger) ConvergeOnce(ctx context.Context) (int, string, error) {
 		// A bad answer must not take the place of the good one.
 		st, err := c.receive(m)
 		if err != nil {
-			log.Printf("celld converge: %v", err)
+			log.Printf("rhizod converge: %v", err)
 			return
 		}
 		select {
@@ -204,7 +204,7 @@ func (c *Converger) applyState(ctx context.Context, st HostState) (int, error) {
 			result, detail = "failed", detail+" err="+err.Error()
 			failed = append(failed, fmt.Errorf("%s: %w", mf.LocalPath, err))
 		}
-		log.Printf("celld host=%s event=gitops_converged detail=%q", c.host, detail)
+		log.Printf("rhizod host=%s event=gitops_converged detail=%q", c.host, detail)
 		if c.nc.Connected() {
 			_ = c.nc.PublishAudit(protocol.AuditEvent{
 				Host:   c.host,

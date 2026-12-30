@@ -21,27 +21,27 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/acl"
-	"celld/internal/authority"
-	"celld/internal/broker"
-	"celld/internal/control"
-	"celld/internal/control/controltest"
-	"celld/internal/journal"
-	"celld/internal/lease"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/acl"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 )
 
-const dom = "celld.test"
+const dom = "rhizod.test"
 
 func testConfig() acl.Config {
 	return acl.Config{Domain: dom, Brokers: []string{"b0.test.lan", "b1.test.lan", "b2.test.lan"}, Identities: []acl.Identity{
-		{Role: acl.Cell, Host: "node1", Hypervisor: "hv1"},
-		{Role: acl.Cell, Host: "node3", Hypervisor: "hv2"},
+		{Role: acl.Node, Host: "node1", Hypervisor: "hv1"},
+		{Role: acl.Node, Host: "node3", Hypervisor: "hv2"},
 		{Role: acl.Warden, Host: "hv1"}, {Role: acl.Warden, Host: "hv2"},
 		{Role: acl.Steward, Host: "mgmt1"}, {Role: acl.Ambassador, Host: "ambassador"},
-		{Role: acl.Perimeter, Host: "firewall"}, {Role: acl.Dashboard, Host: "celldash"}, {Role: acl.Operator, Host: "mgmt1"},
+		{Role: acl.Perimeter, Host: "firewall"}, {Role: acl.Dashboard, Host: "rhizodash"}, {Role: acl.Operator, Host: "mgmt1"},
 		{Role: acl.Reviewer, Host: "node1"}, {Role: acl.Executor, Host: "node1"}, {Role: acl.Executor, Host: "node3"},
 	}}
 }
@@ -131,7 +131,7 @@ func startMesh(t *testing.T) *mesh {
 	for i, cn := range c.Brokers {
 		crt, key := m.cert(t, cn, time.Hour)
 		tls := fmt.Sprintf("cert_file: %q, key_file: %q, ca_file: %q", crt, key, m.ca)
-		conf := fmt.Sprintf("server_name: b%d\nlisten: \"127.0.0.1:%d\"\njetstream { store_dir: %q, domain: celld }\ntls { %s, verify_and_map: true }\n"+
+		conf := fmt.Sprintf("server_name: b%d\nlisten: \"127.0.0.1:%d\"\njetstream { store_dir: %q, domain: rhizod }\ntls { %s, verify_and_map: true }\n"+
 			"cluster { name: mesh, listen: \"127.0.0.1:%d\", tls { %s, verify: true }, routes: [%s] }\ninclude \"accounts.conf\"\n",
 			i, p[i], filepath.Join(m.dir, fmt.Sprintf("js%d", i)), tls, p[i+3], tls, strings.Join(routes, ","))
 		f := filepath.Join(m.dir, fmt.Sprintf("b%d.conf", i))
@@ -222,10 +222,10 @@ const (
 // mayWrite is written by hand from the threat model, not from the code: everything each identity may put on the hub.
 // Every other pair of identity and subject must be refused.
 var mayWrite = map[string][]string{
-	"cell.node1": {"mesh.host.node1.heartbeat", "mesh.host.node1.recovered", "mesh.host.node1.warden.snapshot_req", "mesh.host.node1.warden.boot_verified",
+	"node.node1": {"mesh.host.node1.heartbeat", "mesh.host.node1.recovered", "mesh.host.node1.warden.snapshot_req", "mesh.host.node1.warden.boot_verified",
 		"mesh.symptoms.node1.x", "mesh.inhibit.node1.x", "mesh.audit.node1", "mesh.proposals.node1.submit", "mesh.proposals.node1.pull",
 		st + "hb.node1", ls + "inhibit.node1.x"},
-	"cell.node3": {"mesh.host.node3.heartbeat", "mesh.host.node3.recovered", "mesh.host.node3.warden.snapshot_req", "mesh.host.node3.warden.boot_verified",
+	"node.node3": {"mesh.host.node3.heartbeat", "mesh.host.node3.recovered", "mesh.host.node3.warden.snapshot_req", "mesh.host.node3.warden.boot_verified",
 		"mesh.symptoms.node3.x", "mesh.inhibit.node3.x", "mesh.audit.node3", "mesh.proposals.node3.submit", "mesh.proposals.node3.pull",
 		st + "hb.node3", ls + "inhibit.node3.x"},
 	"warden.hv1": {"mesh.host.hv1.heartbeat", "mesh.host.hv1.warden.grant.x", "mesh.symptoms.hv1.x", "mesh.audit.hv1", st + "hb.hv1", ls + "lease.warden.hv1.x"},
@@ -234,8 +234,8 @@ var mayWrite = map[string][]string{
 		"mesh.proposals.state.node1", "mesh.proposals.state.node3", "mesh.pull.node1.x", "mesh.pull.node3.x"},
 	"ambassador.ambassador": {"mesh.host.ambassador.heartbeat", st + "hb.ambassador"},
 	"perimeter.firewall":    {"mesh.host.firewall.heartbeat", "mesh.symptoms.firewall.x", "mesh.audit.firewall", st + "hb.firewall"},
-	"dashboard.celldash":    {},
-	// Next to the cell on the same host, and neither can speak for it or for the other.
+	"dashboard.rhizodash":    {},
+	// Next to the node on the same host, and neither can speak for it or for the other.
 	"reviewer.node1": {"mesh.audit.node1", "mesh.proposals.node1.verdict"},
 	"executor.node1": {"mesh.audit.node1", ls + "lease.host.node1"},
 	"executor.node3": {"mesh.audit.node3", ls + "lease.host.node3"},
@@ -256,11 +256,11 @@ func universe() []string {
 			add(s)
 		}
 	}
-	for _, s := range []string{"mesh.audit.celldash", "mesh.host.mgmt1.heartbeat", "mesh.anything", st + "hb.mgmt1", st + "new", st + "paused", st + "control.x", ls + "lease.new",
+	for _, s := range []string{"mesh.audit.rhizodash", "mesh.host.mgmt1.heartbeat", "mesh.anything", st + "hb.mgmt1", st + "new", st + "paused", st + "control.x", ls + "lease.new",
 		"$JS.API.CONSUMER.CREATE.MESH_EVENTS", "$JS.API.CONSUMER.CREATE.KV_mesh_state.c.x", "$JS.API.CONSUMER.DURABLE.CREATE.MESH_EVENTS.d", "$JS.API.STREAM.PURGE.KV_mesh_state",
 		"$JS.API.STREAM.DELETE.KV_mesh_state", "$JS.API.STREAM.UPDATE.KV_mesh_state", "$JS.API.STREAM.CREATE.evil", "$JS.API.STREAM.MSG.DELETE.KV_mesh_state",
 		"$JS.API.STREAM.SNAPSHOT.KV_mesh_state", "$JS.API.STREAM.LEADER.STEPDOWN.KV_mesh_state", "$JS.API.META.LEADER.STEPDOWN",
-		"$JS.celld.API.STREAM.PURGE.KV_mesh_state", "$JS.celld.API.CONSUMER.CREATE.MESH_EVENTS", "$SYS.REQ.SERVER.PING", "$SYS.REQ.ACCOUNT.HUB.CONNZ"} {
+		"$JS.rhizod.API.STREAM.PURGE.KV_mesh_state", "$JS.rhizod.API.CONSUMER.CREATE.MESH_EVENTS", "$SYS.REQ.SERVER.PING", "$SYS.REQ.ACCOUNT.HUB.CONNZ"} {
 		add(s)
 	}
 	return out
@@ -269,7 +269,7 @@ func universe() []string {
 func TestThreeBrokerMesh(t *testing.T) {
 	m := startMesh(t)
 	op := m.client(t, "operator.mgmt1")
-	node1, node3 := m.client(t, "cell.node1"), m.client(t, "cell.node3")
+	node1, node3 := m.client(t, "node.node1"), m.client(t, "node.node3")
 	ctx := context.Background()
 	if err := m.sw.Init(op); err != nil {
 		t.Fatal(err)
@@ -422,10 +422,10 @@ func TestThreeBrokerMesh(t *testing.T) {
 		warden, amb, fw := m.client(t, "warden.hv1"), m.client(t, "ambassador.ambassador"), m.client(t, "perimeter.firewall")
 		// Even with the keys, only the operator identity may write the switch.
 		if err := m.sw.Release(node1, control.All); err == nil {
-			t.Error("a cell released the mesh")
+			t.Error("a node released the mesh")
 		}
 		if err := m.sw.Pause(node1, "node1"); err == nil {
-			t.Error("a cell wrote a stop")
+			t.Error("a node wrote a stop")
 		}
 		if err := m.sw.Release(op, control.All); err != nil {
 			t.Fatal(err)
@@ -480,7 +480,7 @@ func TestThreeBrokerMesh(t *testing.T) {
 		}
 		rec := journal.Record{ID: "a", Result: journal.OK, Time: time.Now()}
 		if err := node1.PublishRecord("node1", rec); err != nil {
-			t.Error("record of a cell", err)
+			t.Error("record of a node", err)
 		}
 		if err := warden.PublishRecord("hv1", rec); err != nil && !strings.Contains(err.Error(), "duplicate") {
 			t.Error("record of a warden", err)
@@ -490,10 +490,10 @@ func TestThreeBrokerMesh(t *testing.T) {
 			t.Error("second copy", err)
 		}
 		if err := node3.PublishRecord("node1", rec); err == nil {
-			t.Error("a cell wrote a record for another host")
+			t.Error("a node wrote a record for another host")
 		}
 		if _, err := leases(node3, "node3").Host("node1", "hv1").Acquire(ctx, "test"); err == nil {
-			t.Error("a cell took the lease of another host")
+			t.Error("a node took the lease of another host")
 		}
 		for h, c := range map[string]*nervous.Client{"node1": node1, "node3": node3} {
 			if err := c.SetInhibit(protocol.Inhibit{IncidentID: h, Upstream: "db:1", OwnerHost: h, TTLSeconds: 60}); err != nil {
@@ -521,20 +521,20 @@ func TestThreeBrokerMesh(t *testing.T) {
 			return nc
 		}
 		flows := []struct{ from, subject, to, pattern string }{
-			{"cell.node1", "mesh.audit.node1", "ambassador.ambassador", "mesh.audit.>"},
+			{"node.node1", "mesh.audit.node1", "ambassador.ambassador", "mesh.audit.>"},
 			{"warden.hv2", "mesh.symptoms.hv2.x", "ambassador.ambassador", "mesh.symptoms.>"},
-			{"cell.node1", "mesh.host.node1.recovered", "ambassador.ambassador", "mesh.host.*.recovered"},
-			{"cell.node1", "mesh.inhibit.node1.x", "dashboard.celldash", "mesh.>"},
-			{"perimeter.firewall", "mesh.host.firewall.heartbeat", "dashboard.celldash", "mesh.>"},
-			{"cell.node1", "mesh.audit.node1", "operator.mgmt1", "mesh.>"},
-			{"cell.node1", "mesh.host.node1.warden.snapshot_req", "warden.hv1", "mesh.host.*.warden.snapshot_req"},
-			{"warden.hv1", "mesh.host.hv1.warden.grant.r1", "cell.node1", "mesh.host.hv1.warden.grant.r1"},
-			{"cell.node3", "mesh.proposals.node3.submit", "steward.mgmt1", "mesh.proposals.*.submit"},
+			{"node.node1", "mesh.host.node1.recovered", "ambassador.ambassador", "mesh.host.*.recovered"},
+			{"node.node1", "mesh.inhibit.node1.x", "dashboard.rhizodash", "mesh.>"},
+			{"perimeter.firewall", "mesh.host.firewall.heartbeat", "dashboard.rhizodash", "mesh.>"},
+			{"node.node1", "mesh.audit.node1", "operator.mgmt1", "mesh.>"},
+			{"node.node1", "mesh.host.node1.warden.snapshot_req", "warden.hv1", "mesh.host.*.warden.snapshot_req"},
+			{"warden.hv1", "mesh.host.hv1.warden.grant.r1", "node.node1", "mesh.host.hv1.warden.grant.r1"},
+			{"node.node3", "mesh.proposals.node3.submit", "steward.mgmt1", "mesh.proposals.*.submit"},
 			{"steward.mgmt1", "mesh.proposals.review.p1", "reviewer.node1", "mesh.proposals.review.*"},
 			{"reviewer.node1", "mesh.proposals.node1.verdict", "steward.mgmt1", "mesh.proposals.*.verdict"},
-			{"cell.node1", "mesh.proposals.node1.pull", "steward.mgmt1", "mesh.proposals.*.pull"},
-			{"steward.mgmt1", "mesh.pull.node1.n1", "cell.node1", "mesh.pull.node1.n1"},
-			{"steward.mgmt1", "mesh.proposals.state.node3", "cell.node3", "mesh.proposals.state.node3"},
+			{"node.node1", "mesh.proposals.node1.pull", "steward.mgmt1", "mesh.proposals.*.pull"},
+			{"steward.mgmt1", "mesh.pull.node1.n1", "node.node1", "mesh.pull.node1.n1"},
+			{"steward.mgmt1", "mesh.proposals.state.node3", "node.node3", "mesh.proposals.state.node3"},
 		}
 		type waiting struct {
 			what string
@@ -592,14 +592,14 @@ func TestThreeBrokerMesh(t *testing.T) {
 		}
 		for _, s := range []string{">", "mesh.>", "mesh.audit.node1", "mesh.proposals.review.*", "mesh.proposals.node1.pull", protocol.PullReplyPrefix("node1") + "*",
 			"mesh.host.hv1.warden.grant.*", "$JS.API.>", "$KV.>"} {
-			nc, v, _ := m.raw(t, "cell.node3."+dom, time.Hour)
+			nc, v, _ := m.raw(t, "node.node3."+dom, time.Hour)
 			_, _ = nc.SubscribeSync(s)
 			_ = nc.Flush()
-			eventually(t, "cell may not listen to "+s, func() bool { return v.take() > 0 })
+			eventually(t, "node may not listen to "+s, func() bool { return v.take() > 0 })
 		}
-		for _, id := range []string{"reviewer.node1", "executor.node1", "cell.node1"} {
+		for _, id := range []string{"reviewer.node1", "executor.node1", "node.node1"} {
 			for _, s := range []string{">", "mesh.>", "mesh.proposals.*.submit", "mesh.proposals.result.*", "mesh.proposals.state.node1", "mesh.proposals.review.*", protocol.PullReplyPrefix("node1") + "*", "$KV.>"} {
-				if id == "reviewer.node1" && s == "mesh.proposals.review.*" || id == "cell.node1" && !strings.HasSuffix(s, ">") && s != "mesh.proposals.*.submit" && s != "mesh.proposals.review.*" {
+				if id == "reviewer.node1" && s == "mesh.proposals.review.*" || id == "node.node1" && !strings.HasSuffix(s, ">") && s != "mesh.proposals.*.submit" && s != "mesh.proposals.review.*" {
 					continue // its own work
 				}
 				nc, v, _ := m.raw(t, id+"."+dom, time.Hour)
@@ -611,7 +611,7 @@ func TestThreeBrokerMesh(t *testing.T) {
 	})
 
 	t.Run("unknown and expired certificates", func(t *testing.T) {
-		for name, until := range map[string]time.Duration{"node1.test.lan": time.Hour, "cell.new." + dom: time.Hour, "cell.node1." + dom: -time.Hour} {
+		for name, until := range map[string]time.Duration{"node1.test.lan": time.Hour, "node.new." + dom: time.Hour, "node.node1." + dom: -time.Hour} {
 			if _, _, err := m.raw(t, name, until); err == nil {
 				t.Errorf("%s (valid %s) connected", name, until)
 			}
@@ -625,7 +625,7 @@ func TestThreeBrokerMesh(t *testing.T) {
 		}
 		i := int(s["leader"].(string)[1] - '0')
 		m.servers[i].Shutdown()
-		eventually(t, "cell works on two brokers", func() bool {
+		eventually(t, "node works on two brokers", func() bool {
 			p, _, err := node1.IsPaused(ctx, "node1")
 			return err == nil && !p && node1.PublishHeartbeat(protocol.Heartbeat{Host: "node1"}) == nil
 		})
@@ -640,7 +640,7 @@ func TestThreeBrokerMesh(t *testing.T) {
 	})
 
 	t.Run("revocation without a restart", func(t *testing.T) {
-		victim, _, err := m.raw(t, "cell.node3."+dom, time.Hour)
+		victim, _, err := m.raw(t, "node.node3."+dom, time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -652,9 +652,9 @@ func TestThreeBrokerMesh(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		eventually(t, "revoked cell is thrown out", func() bool { return !victim.IsConnected() })
-		if _, _, err := m.raw(t, "cell.node3."+dom, time.Hour); err == nil {
-			t.Error("revoked cell connected again")
+		eventually(t, "revoked node is thrown out", func() bool { return !victim.IsConnected() })
+		if _, _, err := m.raw(t, "node.node3."+dom, time.Hour); err == nil {
+			t.Error("revoked node connected again")
 		}
 		eventually(t, "others keep working", func() bool {
 			p, _, err := node1.IsPaused(ctx, "node1")
@@ -670,7 +670,7 @@ func TestSharedAccountIsNotEnough(t *testing.T) {
 	f := filepath.Join(d, "nats.conf")
 	conf := fmt.Sprintf(`listen: "127.0.0.1:-1"
 jetstream { store_dir: %q }
-authorization { users: [{user: op, password: x}, {user: cell, password: x, permissions: {publish: {allow: ["mesh.audit.node1"]}, subscribe: {allow: ["_INBOX.>"]}}}] }
+authorization { users: [{user: op, password: x}, {user: node, password: x, permissions: {publish: {allow: ["mesh.audit.node1"]}, subscribe: {allow: ["_INBOX.>"]}}}] }
 no_auth_user: op`, d)
 	if err := os.WriteFile(f, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
@@ -693,12 +693,12 @@ no_auth_user: op`, d)
 	if _, err := kv.PutString("paused", `{"paused":true,"ts":"2026-01-01T00:00:00Z"}`); err != nil {
 		t.Fatal(err)
 	}
-	cell, err := nats.Connect(s.ClientURL(), nats.UserInfo("cell", "x"))
+	node, err := nats.Connect(s.ClientURL(), nats.UserInfo("node", "x"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cell.Close()
-	_ = cell.PublishRequest("mesh.audit.node1", st+"paused", []byte("event"))
+	defer node.Close()
+	_ = node.PublishRequest("mesh.audit.node1", st+"paused", []byte("event"))
 	eventually(t, "the acknowledgement replaces the pause record", func() bool {
 		e, err := kv.Get("paused")
 		return err == nil && strings.Contains(string(e.Value()), `"stream"`)
@@ -736,10 +736,10 @@ func TestValidate(t *testing.T) {
 	if _, err := acl.Load(f); err == nil {
 		t.Error("unknown key accepted")
 	}
-	// An older format let a cell vote. Such a list must not load quietly.
-	_ = os.WriteFile(f, []byte("domain: a.b\nbrokers: [x.y]\nidentities:\n  - {role: cell, host: node1, review: true}\n"), 0o600)
+	// An older format let a node vote. Such a list must not load quietly.
+	_ = os.WriteFile(f, []byte("domain: a.b\nbrokers: [x.y]\nidentities:\n  - {role: node, host: node1, review: true}\n"), 0o600)
 	if _, err := acl.Load(f); err == nil || !strings.Contains(err.Error(), "review") {
-		t.Errorf("reviewing cell: %v", err)
+		t.Errorf("reviewing node: %v", err)
 	}
 }
 
@@ -752,12 +752,12 @@ func TestExecutorAndReviewerACLIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render with executor and reviewer: %v", err)
 	}
-	for _, want := range []string{`"EXECUTOR_node3"`, `"executor.node3.celld.test"`, `"REVIEWER_node3"`, `"reviewer.node3.celld.test"`} {
+	for _, want := range []string{`"EXECUTOR_node3"`, `"executor.node3.rhizod.test"`, `"REVIEWER_node3"`, `"reviewer.node3.rhizod.test"`} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %s in rendered ACL", want)
 		}
 	}
-	// Neither executor nor reviewer may carry the hypervisor of a cell.
+	// Neither executor nor reviewer may carry the hypervisor of a node.
 	bad := c
 	bad.Identities = append(slices.Clone(c.Identities), acl.Identity{Role: acl.Executor, Host: "hv1", Hypervisor: "hv1"})
 	if _, err := bad.Render(); err == nil {

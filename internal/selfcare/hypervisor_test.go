@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // The nights of these tests are Wednesday, 2026-12-23.
@@ -233,8 +233,8 @@ func TestSamePackagesAsTheOther(t *testing.T) {
 	}
 }
 
-// What is new must not reach a cell.
-func TestCellsStayAsTheyWere(t *testing.T) {
+// What is new must not reach a node.
+func TestNodesStayAsTheyWere(t *testing.T) {
 	r := newRestarting(t, nil)
 	now := r.back("")
 	r.sit.Sick = true
@@ -248,6 +248,6 @@ func TestCellsStayAsTheyWere(t *testing.T) {
 	r.sit.Sick = false
 	r.scan(week, false, "b=1>2")
 	if !r.k.Begin(r.sit, week) {
-		t.Errorf("a cell holds: %v", r.said)
+		t.Errorf("a node holds: %v", r.said)
 	}
 }

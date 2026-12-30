@@ -4,10 +4,10 @@ import (
 	"os"
 	"strings"
 
-	"celld/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/nervous"
 )
 
-// Config configures the strictly read-only celldash web dashboard server.
+// Config configures the strictly read-only rhizodash web dashboard server.
 type Config struct {
 	ListenAddr       string         `yaml:"listen_addr"`
 	NATS             nervous.Config `yaml:"nats"`
@@ -18,7 +18,7 @@ type Config struct {
 	QdrantCollection string         `yaml:"qdrant_collection"`
 	OpikUIURL        string         `yaml:"opik_ui_url"`
 	GrafanaURL       string         `yaml:"grafana_url"`
-	// Brokers (server names, such as celld-node1) and Hypervisors stay in the topology while they are away.
+	// Brokers (server names, such as rhizod-node1) and Hypervisors stay in the topology while they are away.
 	Brokers     []string `yaml:"brokers"`
 	Hypervisors []string `yaml:"hypervisors"`
 	Version     string   `yaml:"version"`
@@ -28,57 +28,57 @@ type Config struct {
 	AllowFrom []string `yaml:"allow_from"`
 }
 
-// ApplyEnv overrides Config fields from CELLDASH_* environment variables when set.
+// ApplyEnv overrides Config fields from RHIZODASH_* environment variables when set.
 func (c *Config) ApplyEnv() {
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_LISTEN")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_LISTEN")); v != "" {
 		c.ListenAddr = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_NATS_URL")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_NATS_URL")); v != "" {
 		c.NATS.URL = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_NATS_CERT")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_NATS_CERT")); v != "" {
 		c.NATS.CertFile = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_NATS_KEY")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_NATS_KEY")); v != "" {
 		c.NATS.KeyFile = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_NATS_CA")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_NATS_CA")); v != "" {
 		c.NATS.CAFile = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_PROM_URL")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_PROM_URL")); v != "" {
 		c.PrometheusURL = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_URL")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_QDRANT_URL")); v != "" {
 		c.QdrantURL = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_KEY_FILE")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_QDRANT_KEY_FILE")); v != "" {
 		c.QdrantKeyFile = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_KEY")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_QDRANT_KEY")); v != "" {
 		c.QdrantKey = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_QDRANT_COLLECTION")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_QDRANT_COLLECTION")); v != "" {
 		c.QdrantCollection = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_OPIK_UI_URL")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_OPIK_UI_URL")); v != "" {
 		c.OpikUIURL = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_GRAFANA_URL")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_GRAFANA_URL")); v != "" {
 		c.GrafanaURL = v
 	}
-	if v := splitList(os.Getenv("CELLDASH_BROKERS")); len(v) > 0 {
+	if v := splitList(os.Getenv("RHIZODASH_BROKERS")); len(v) > 0 {
 		c.Brokers = v
 	}
-	if v := splitList(os.Getenv("CELLDASH_HYPERVISORS")); len(v) > 0 {
+	if v := splitList(os.Getenv("RHIZODASH_HYPERVISORS")); len(v) > 0 {
 		c.Hypervisors = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_VERSION")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_VERSION")); v != "" {
 		c.Version = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_COMMIT")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_COMMIT")); v != "" {
 		c.Commit = v
 	}
-	if v := strings.TrimSpace(os.Getenv("CELLDASH_ALLOW_FROM")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("RHIZODASH_ALLOW_FROM")); v != "" {
 		c.AllowFrom = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 	}
 }
@@ -99,12 +99,12 @@ func (c *Config) ApplyDefaults() {
 		c.ListenAddr = ":8090"
 	}
 	if c.NATS.Name == "" {
-		c.NATS.Name = "celldash"
+		c.NATS.Name = "rhizodash"
 	}
 	c.PrometheusURL = strings.TrimRight(c.PrometheusURL, "/")
 	c.QdrantURL = strings.TrimRight(c.QdrantURL, "/")
 	if c.QdrantCollection == "" {
-		c.QdrantCollection = "celld_antibodies"
+		c.QdrantCollection = "rhizod_antibodies"
 	}
 	c.OpikUIURL = strings.TrimRight(c.OpikUIURL, "/")
 	if c.Version == "" {

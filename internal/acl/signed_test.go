@@ -16,14 +16,14 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/envelope"
-	"celld/internal/executor"
-	"celld/internal/executor/exectest"
-	"celld/internal/gitops"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
-	"celld/internal/warden"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/executor/exectest"
+	"github.com/BluestemIS/rhizod/internal/gitops"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/warden"
 	"github.com/nats-io/nats.go"
 	"gopkg.in/yaml.v3"
 )
@@ -105,7 +105,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 
 	var hosts []gitops.TrustedHost
 	for _, h := range []gitops.TrustedHost{
-		{Host: "node1", Hypervisor: "hv1", Roles: []string{envelope.Cell}}, {Host: "node3", Hypervisor: "hv2", Roles: []string{envelope.Cell}},
+		{Host: "node1", Hypervisor: "hv1", Roles: []string{envelope.Node}}, {Host: "node3", Hypervisor: "hv2", Roles: []string{envelope.Node}},
 		{Host: "hv1", Hypervisor: "hv1", Roles: []string{envelope.Warden}}, {Host: "mgmt1", Hypervisor: "hv2", Roles: []string{envelope.Steward}},
 		{Host: "node1", Hypervisor: "hv1", Roles: []string{envelope.Reviewer}},
 	} {
@@ -152,7 +152,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 	t.Setenv("OPENROUTER_API_KEY", "test")
 
 	m.sw.Start(t, m.client(t, "operator.mgmt1"))
-	node1NC, node3NC := connect("cell.node1", "serve"), connect("cell.node3", "serve")
+	node1NC, node3NC := connect("node.node1", "serve"), connect("node.node3", "serve")
 	stNC, wNC := connect("steward.mgmt1", "steward"), connect("warden.hv1", "warden")
 	revNC := connect("reviewer.node1", "reviewer")
 	st, err := gitops.NewSteward(gitops.StewardConfig{Host: "mgmt1", KeyFile: file("mgmt1.ed25519"), TrustedKeysFile: file("trusted.yaml"), RepoDir: repo, SeenFile: file("seen-steward")}, stNC, nil)
@@ -166,7 +166,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 	local := file("app.conf")
 	units := &countUnits{}
 	conv := gitops.NewConverger("node3", gitops.PullConfig{Enabled: true, IntervalSec: 3600, GateHost: "mgmt1",
-		ManagedFiles: []gitops.ManagedFile{{RepoPath: "hosts/node3/app.conf", LocalPath: local}}}, node3NC, signer("node3", envelope.Cell), guard,
+		ManagedFiles: []gitops.ManagedFile{{RepoPath: "hosts/node3/app.conf", LocalPath: local}}}, node3NC, signer("node3", envelope.Node), guard,
 		exectest.Start(t, executor.Config{Host: "node3", Hypervisor: "hv2", BudgetFile: file("budgets-node3"), CooldownSec: 1,
 			AllowFiles: []executor.FilePolicy{{LocalPath: local, RepoPath: "hosts/node3/app.conf", RestartUnit: "app.service"}}}, connect("executor.node3", "execd"), units, trust))
 	guest := &oneGuest{}
@@ -219,7 +219,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 	key, err := gitops.LoadPrivateKey(file("node3.ed25519"))
 	must(err)
 	p.ProposerSig = gitops.SignCanonical(key, p.CanonicalBytes())
-	must(signer("node3", envelope.Cell).Publish(node3NC.Conn(), envelope.Proposal, gitops.SubmitSubject("node3"), p))
+	must(signer("node3", envelope.Node).Publish(node3NC.Conn(), envelope.Proposal, gitops.SubmitSubject("node3"), p))
 	eventually(t, "approved change on the host", func() bool { return content() == "MODE=new\n" })
 	if n := units.restarts.Load(); n != 2 {
 		t.Fatalf("%d restarts for two changes", n)
@@ -241,7 +241,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 	must(err)
 	must(node1NC.Conn().Flush())
 	time.Sleep(300 * time.Millisecond)
-	node1 := signer("node1", envelope.Cell)
+	node1 := signer("node1", envelope.Node)
 	must(node1.Publish(node1NC.Conn(), envelope.SnapshotRequest, warden.SnapshotRequestSubject("node1"), req))
 	select {
 	case g := <-grants:
@@ -262,7 +262,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 	}
 	must(node1NC.PublishHeartbeat(protocol.Heartbeat{Host: "node1", Healthy: true}))
 	time.Sleep(4500 * time.Millisecond)
-	if b, _ := os.ReadFile(file("warden.prom")); !strings.Contains(string(b), "celld_warden_armed_rollbacks 0") {
+	if b, _ := os.ReadFile(file("warden.prom")); !strings.Contains(string(b), "rhizod_warden_armed_rollbacks 0") {
 		t.Fatal("the heartbeat of the guest has not closed the recovery")
 	}
 	if got := guest.all(); got != "snapshot:node1" {
@@ -278,7 +278,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 
 	// The attack: every recorded message again, as it was and with the envelope removed, each from its own identity.
 	thief := map[string]*nats.Conn{}
-	for _, id := range []string{"cell.node1", "cell.node3", "steward.mgmt1", "warden.hv1", "reviewer.node1"} {
+	for _, id := range []string{"node.node1", "node.node3", "steward.mgmt1", "warden.hv1", "reviewer.node1"} {
 		c, _, err := m.raw(t, id+"."+dom, time.Hour)
 		must(err)
 		thief[id] = c

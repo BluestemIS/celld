@@ -15,8 +15,8 @@ func TestFileApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewSigner("node1", Cell, f.priv["node1"]).ApproveFile("node1", "hosts/node1/a", "c0ffee", content); err == nil {
-		t.Fatal("a cell approved a file")
+	if _, err := NewSigner("node1", Node, f.priv["node1"]).ApproveFile("node1", "hosts/node1/a", "c0ffee", content); err == nil {
+		t.Fatal("a node approved a file")
 	}
 	verify := func(a FileApproval, after time.Duration) string {
 		err := a.Verify(f.keys, "node1", "hosts/node1/a", content, f.now.Add(after))
@@ -64,7 +64,7 @@ func TestPeerFileApproval(t *testing.T) {
 	f := setup(t)
 	reviewerKey := f.priv["node3"]
 	r := f.keys["node3"]
-	r.roles = []string{Cell, Reviewer}
+	r.roles = []string{Node, Reviewer}
 	f.keys["node3"] = r
 	rs := NewSigner("node3", Reviewer, reviewerKey)
 	rs.now = f.clock
@@ -76,8 +76,8 @@ func TestPeerFileApproval(t *testing.T) {
 	if _, err := NewSigner("mgmt1", Steward, f.priv["mgmt1"]).ApproveFilePeer("node1", "hosts/node1/a", "c0ffee", content); err == nil {
 		t.Fatal("a steward co-signed a file as peer reviewer")
 	}
-	if _, err := NewSigner("node1", Cell, f.priv["node1"]).ApproveFilePeer("node1", "hosts/node1/a", "c0ffee", content); err == nil {
-		t.Fatal("a cell co-signed a file as peer reviewer")
+	if _, err := NewSigner("node1", Node, f.priv["node1"]).ApproveFilePeer("node1", "hosts/node1/a", "c0ffee", content); err == nil {
+		t.Fatal("a node co-signed a file as peer reviewer")
 	}
 	verify := func(p PeerApproval, after time.Duration) string {
 		err := p.Verify(f.keys, "node1", "hosts/node1/a", content, f.now.Add(after))

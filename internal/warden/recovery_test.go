@@ -15,13 +15,13 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/control"
-	"celld/internal/envelope"
-	"celld/internal/lease"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
-	"celld/internal/warden"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/warden"
 )
 
 type world struct {
@@ -147,8 +147,8 @@ func TestRollbackNeedsConfirmation(t *testing.T) {
 	w.until(warden.Confirming, "")
 	w.did(once)
 	w.until(warden.Frozen, "no healthy heartbeat")
-	waitMetric(t, w.env, `celld_warden_recoveries{state="frozen"} 1`)
-	waitMetric(t, w.env, "celld_warden_armed_rollbacks 1")
+	waitMetric(t, w.env, `rhizod_warden_recoveries{state="frozen"} 1`)
+	waitMetric(t, w.env, "rhizod_warden_armed_rollbacks 1")
 	if g := w.ask("r2", 1); g.Approved {
 		t.Fatal("new snapshot of a frozen guest")
 	}
@@ -475,7 +475,7 @@ func TestDamagedRecoveryBlocks(t *testing.T) {
 	if g := w.start().ask("r1", 1); g.Approved {
 		t.Fatal("approved")
 	}
-	waitMetric(t, w.env, `celld_warden_recoveries{state="frozen"} 1`)
+	waitMetric(t, w.env, `rhizod_warden_recoveries{state="frozen"} 1`)
 	if _, err := warden.Resolve(w.dir, "node1", "x"); err == nil {
 		t.Fatal("resolved a file that nobody can read")
 	}
@@ -549,7 +549,7 @@ func (d diskIncus) StartInstance(_ context.Context, i string) error {
 }
 
 func TestWardenProcess(t *testing.T) {
-	arg := os.Getenv("CELLD_TEST_WARDEN")
+	arg := os.Getenv("RHIZOD_TEST_WARDEN")
 	if arg == "" {
 		t.Skip("runs as a child of TestCrashAnywhere")
 	}
@@ -597,7 +597,7 @@ func TestCrashAnywhere(t *testing.T) {
 	run := func(c child) *exec.Cmd {
 		arg, _ := json.Marshal(c)
 		cmd := exec.Command(os.Args[0], "-test.run=^TestWardenProcess$")
-		cmd.Env = append(os.Environ(), "CELLD_TEST_WARDEN="+string(arg))
+		cmd.Env = append(os.Environ(), "RHIZOD_TEST_WARDEN="+string(arg))
 		log, err := os.Create(c.Dir + "/log" + strings.ReplaceAll(c.CrashAt, " ", "-"))
 		if err != nil {
 			t.Fatal(err)
@@ -713,7 +713,7 @@ func TestCrossHostRecoveryProbeWaitsAndPasses(t *testing.T) {
 	// Once the external probe passes, the recovery closes cleanly.
 	probeOK.Store(true)
 	w.until("closed", "external probe ok")
-	waitMetric(t, w.env, `celld_warden_recovery_probe_result{instance="node1"} 1`)
+	waitMetric(t, w.env, `rhizod_warden_recovery_probe_result{instance="node1"} 1`)
 	w.did(nothing)
 }
 
@@ -733,7 +733,7 @@ func TestCrossHostRecoveryProbeFreezesOnTimeout(t *testing.T) {
 	w.say("rp2", true)
 
 	w.until(warden.Frozen, "external recovery probe did not pass in time")
-	waitMetric(t, w.env, `celld_warden_recovery_probe_result{instance="node1"} 0`)
+	waitMetric(t, w.env, `rhizod_warden_recovery_probe_result{instance="node1"} 0`)
 	w.did(nothing)
 }
 

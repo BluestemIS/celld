@@ -8,11 +8,11 @@ import (
 	"slices"
 	"time"
 
-	"celld/internal/budget"
-	"celld/internal/journal"
-	"celld/internal/lease"
-	"celld/internal/protocol"
-	"celld/internal/selfcare"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
 
 const (
@@ -175,6 +175,6 @@ func (s *Server) reclaim() {
 		return w.Op == OpRestartHost && done
 	})
 	if err != nil {
-		log.Printf("celld: %v", err)
+		log.Printf("rhizod: %v", err)
 	}
 }

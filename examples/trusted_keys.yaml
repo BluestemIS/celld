@@ -1,7 +1,7 @@
-# Who signs with which key. The same file on every host. `celld keygen -o <file>` prints the public key.
+# Who signs with which key. The same file on every host. `rhizod keygen -o <file>` prints the public key.
 # hypervisor is where the host really runs. A review counts only if it comes from another one.
 hosts:
-  - {host: node1, hypervisor: hv1, pubkey: "<public key of node1>", roles: [cell]}
+  - {host: node1, hypervisor: hv1, pubkey: "<public key of node1>", roles: [node]}
   - {host: hv1, hypervisor: hv1, pubkey: "<public key of hv1>", roles: [warden]}
   - {host: hv2, hypervisor: hv2, pubkey: "<public key of the reviewer>", roles: [reviewer]}
   - {host: mgmt1, hypervisor: hv1, pubkey: "<public key of mgmt1>", roles: [steward]}

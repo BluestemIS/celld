@@ -12,15 +12,15 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/executor"
-	"celld/internal/hyper"
-	"celld/internal/lease"
-	"celld/internal/protocol"
-	"celld/internal/selfcare"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/hyper"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
 
-// OwnUpdate lets the hypervisor look after itself. The Warden decides, and celld-execd acts after it has looked again.
+// OwnUpdate lets the hypervisor look after itself. The Warden decides, and rhizod-execd acts after it has looked again.
 type OwnUpdate struct {
 	Mode           string `yaml:"mode"`            // plan | packages | restart
 	ExecutorSocket string `yaml:"executor_socket"` // needed for packages and restart
@@ -112,7 +112,7 @@ func (w *Warden) lookAtHost(ctx context.Context, sit *selfcare.Situation, now ti
 		if len(is) == 0 {
 			is = []string{"nothing"}
 		}
-		log.Printf("celld warden: against a restart of %s now: %s", w.cfg.Host, strings.Join(is, "; "))
+		log.Printf("rhizod warden: against a restart of %s now: %s", w.cfg.Host, strings.Join(is, "; "))
 	}
 
 	if len(ill) > 0 {
@@ -264,13 +264,13 @@ func (w *Warden) letGo(l *hyper.List) {
 	}
 	for g, id := range l.Leases {
 		if err := w.leases.Instance(w.cfg.Host, g).LetGo(id); err != nil {
-			log.Printf("celld warden: %v", err)
+			log.Printf("rhizod warden: %v", err)
 			return // the next look tries again
 		}
 	}
 	l.Leases = nil
 	if err := l.Save(w.own.ListFile); err != nil {
-		log.Printf("celld warden: %v", err)
+		log.Printf("rhizod warden: %v", err)
 	}
 }
 
@@ -302,22 +302,22 @@ func (w *Warden) ownMetrics() string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	var b strings.Builder
-	b.WriteString("# HELP celld_warden_own_update_mode What the hypervisor may do with itself.\n# TYPE celld_warden_own_update_mode gauge\n")
+	b.WriteString("# HELP rhizod_warden_own_update_mode What the hypervisor may do with itself.\n# TYPE rhizod_warden_own_update_mode gauge\n")
 	for _, m := range []string{PlanOnly, Packages, Restart} {
-		fmt.Fprintf(&b, "celld_warden_own_update_mode{mode=%q} %d\n", m, boolGauge(m == o.Mode))
+		fmt.Fprintf(&b, "rhizod_warden_own_update_mode{mode=%q} %d\n", m, boolGauge(m == o.Mode))
 	}
 	kind := ""
 	if u := w.care.Unsettled(); u != nil {
 		kind = map[bool]string{true: "restart", false: "update"}[u.Restart]
 	}
-	b.WriteString("# HELP celld_warden_own_update_bad 1 if the last own update or restart of the hypervisor went wrong and nobody has settled it.\n# TYPE celld_warden_own_update_bad gauge\n")
+	b.WriteString("# HELP rhizod_warden_own_update_bad 1 if the last own update or restart of the hypervisor went wrong and nobody has settled it.\n# TYPE rhizod_warden_own_update_bad gauge\n")
 	for _, k := range []string{"restart", "update"} {
-		fmt.Fprintf(&b, "celld_warden_own_update_bad{kind=%q} %d\n", k, boolGauge(k == kind))
+		fmt.Fprintf(&b, "rhizod_warden_own_update_bad{kind=%q} %d\n", k, boolGauge(k == kind))
 	}
 	if !o.seen {
 		return b.String()
 	}
-	b.WriteString("# HELP celld_warden_restart_blocked Reasons why the hypervisor may not restart now.\n# TYPE celld_warden_restart_blocked gauge\n")
+	b.WriteString("# HELP rhizod_warden_restart_blocked Reasons why the hypervisor may not restart now.\n# TYPE rhizod_warden_restart_blocked gauge\n")
 	for _, c := range hyper.Codes() {
 		n := 0
 		for _, r := range o.before {
@@ -325,7 +325,7 @@ func (w *Warden) ownMetrics() string {
 				n++
 			}
 		}
-		fmt.Fprintf(&b, "celld_warden_restart_blocked{code=%q} %d\n", c, n)
+		fmt.Fprintf(&b, "rhizod_warden_restart_blocked{code=%q} %d\n", c, n)
 	}
 	return b.String()
 }

@@ -123,8 +123,8 @@ func TestToolsKeepToTheirFiles(t *testing.T) {
 		tool, args, want string
 	}{
 		"no shell":          {true, "bash", `{"command":"id"}`, "tool not allowed"},
-		"key":               {true, "read", `{"path":"/etc/celld/keys/ed25519.key"}`, "celld guard"},
-		"way out":           {true, "read", `{"path":"files/../../../../etc/passwd"}`, "celld guard"},
+		"key":               {true, "read", `{"path":"/etc/rhizod/keys/ed25519.key"}`, "rhizod guard"},
+		"way out":           {true, "read", `{"path":"files/../../../../etc/passwd"}`, "rhizod guard"},
 		"evidence is fixed": {true, "edit", `{"path":"evidence/journal.txt","oldText":"start","newText":"x"}`, "only those in files/"},
 		"nothing to edit":   {false, "edit", `{"path":"files/etc/db.conf","oldText":"A=1","newText":"A=2"}`, "tool not allowed"},
 		"not there":         {true, "edit", `{"path":"files/etc/db.conf","oldText":"C=1","newText":"C=2"}`, "occurs 0 times"},
@@ -193,7 +193,7 @@ func TestErrorsOfTheModel(t *testing.T) {
 		"no choices":           {[]string{`{"choices":[]}`, say("RESTART")}, true},
 		"three times":          {[]string{"500 x", "500 x", "500 x"}, false},
 		"no use to try again":  {[]string{`404 {"error":{"message":"No endpoints found that support tool use","code":404}}`}, false},
-		"refused by the proxy": {[]string{`403 {"error":{"message":"celld: secret","code":403}}`}, false},
+		"refused by the proxy": {[]string{`403 {"error":{"message":"rhizod: secret","code":403}}`}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, req, _, err := play(t, true, c.answers...)

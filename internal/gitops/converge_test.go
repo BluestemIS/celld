@@ -19,14 +19,14 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/broker"
-	"celld/internal/control"
-	"celld/internal/control/controltest"
-	"celld/internal/envelope"
-	"celld/internal/executor"
-	"celld/internal/executor/exectest"
-	"celld/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/executor/exectest"
+	"github.com/BluestemIS/rhizod/internal/nervous"
 	"github.com/nats-io/nats.go"
 	"gopkg.in/yaml.v3"
 )
@@ -122,7 +122,7 @@ func TestPullGitOpsConverge(t *testing.T) {
 	td, _ := yaml.Marshal(map[string]any{
 		"hosts": []TrustedHost{
 			{Host: "mgmt1", Hypervisor: "hv2", PubKeyB64: monPub, Roles: []string{envelope.Steward}},
-			{Host: "node1", Hypervisor: "hv1", PubKeyB64: node1Pub, Roles: []string{envelope.Cell}},
+			{Host: "node1", Hypervisor: "hv1", PubKeyB64: node1Pub, Roles: []string{envelope.Node}},
 		},
 	})
 	_ = os.WriteFile(trustFile, td, 0o644)
@@ -178,7 +178,7 @@ func TestPullGitOpsConverge(t *testing.T) {
 			RepoPath:  "hosts/node1/db.conf",
 			LocalPath: localConf,
 		}},
-	}, node1NC, envelope.NewSigner("node1", envelope.Cell, node1Priv), guard,
+	}, node1NC, envelope.NewSigner("node1", envelope.Node, node1Priv), guard,
 		exectest.Start(t, executor.Config{Host: "node1", Hypervisor: "hv1", BudgetFile: filepath.Join(dir, "budgets.json"), CooldownSec: 1,
 			AllowFiles: []executor.FilePolicy{{LocalPath: localConf, RepoPath: "hosts/node1/db.conf", Mode: "0640", RestartUnit: "demo-db.service"}}}, execNC, fsys, trust))
 
@@ -245,7 +245,7 @@ func TestPullGitOpsConverge(t *testing.T) {
 		t.Fatalf("local file should be unchanged after rejected sig, got %q", got)
 	}
 
-	// A state without the approval of the Steward changes nothing, whatever the cell thinks of it.
+	// A state without the approval of the Steward changes nothing, whatever the node thinks of it.
 	bare := hs
 	bare.Approvals = nil
 	if n, err := conv.applyState(ctx, bare); n != 0 || err == nil || !strings.Contains(err.Error(), "approval_unsigned") {
@@ -334,7 +334,7 @@ func TestSwappedProposal(t *testing.T) {
 	defer stop()
 	keys := map[string]string{}
 	var hosts []TrustedHost
-	roles := map[string]string{"node1": envelope.Cell, "node3": envelope.Reviewer, "mgmt1": envelope.Steward}
+	roles := map[string]string{"node1": envelope.Node, "node3": envelope.Reviewer, "mgmt1": envelope.Steward}
 	for h, hv := range map[string]string{"node1": "hv1", "node3": "hv2", "mgmt1": "hv2"} {
 		keys[h] = filepath.Join(dir, h+".key")
 		pub, _ := GenerateKeypair(keys[h])
@@ -415,7 +415,7 @@ func TestStaleBaseCommitAndPreviewHashes(t *testing.T) {
 	repo := initTestRepo(t, dir)
 	keys := map[string]string{}
 	var hosts []TrustedHost
-	roles := map[string]string{"node1": envelope.Cell, "node3": envelope.Reviewer, "mgmt1": envelope.Steward}
+	roles := map[string]string{"node1": envelope.Node, "node3": envelope.Reviewer, "mgmt1": envelope.Steward}
 	for h, hv := range map[string]string{"node1": "hv1", "node3": "hv2", "mgmt1": "hv2"} {
 		keys[h] = filepath.Join(dir, h+".key")
 		pub, err := GenerateKeypair(keys[h])
