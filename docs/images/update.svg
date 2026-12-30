@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" width="1200" height="740" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, DejaVu Sans, sans-serif">
+<title id="t">How a host updates itself</title><desc id="d">The host plans, looks at its group, gets a snapshot from the Warden, installs its updates and checks itself. If needed it restarts and checks again. Then it reports to the Warden, which waits for a healthy heartbeat and an outside probe. A bad report or none means a rollback. If nobody can tell what is right, a person decides.</desc>
+<rect width="1200" height="740" rx="14" fill="#ffffff" stroke="#d9e2ec"/>
+<text x="30" y="42" font-size="22" text-anchor="start" fill="#1f2933" font-weight="700">How a host updates itself at night</text>
+<rect x="30" y="75" width="180" height="96" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="120.0" y="111.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">1. Plan</text>
+<text x="120.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">fresh package scan,</text>
+<text x="120.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">am I well, not paused?</text>
+<rect x="270" y="75" width="180" height="96" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="360.0" y="111.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">2. Ask the group</text>
+<text x="360.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">Are the others well?</text>
+<text x="360.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">Whose turn is it?</text>
+<rect x="510" y="75" width="180" height="96" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="600.0" y="111.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">3. Snapshot</text>
+<text x="600.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">by the Warden, which</text>
+<text x="600.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">starts a rollback timer</text>
+<rect x="750" y="75" width="180" height="96" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
+<text x="840.0" y="111.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">4. Install</text>
+<text x="840.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">by the executor, only</text>
+<text x="840.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">in the night window</text>
+<rect x="990" y="75" width="180" height="96" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="1080.0" y="111.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">5. Check</text>
+<text x="1080.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">services stay well, new</text>
+<text x="1080.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">scan: packages are there</text>
+<polyline points="210,123.0 270,123.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="270,123.0 260,118.0 260,128.0" fill="#52606d"/>
+<polyline points="450,123.0 510,123.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="510,123.0 500,118.0 500,128.0" fill="#52606d"/>
+<text x="478" y="115.0" font-size="12.5" text-anchor="middle" fill="#52606d">yes</text>
+<polyline points="690,123.0 750,123.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="750,123.0 740,118.0 740,128.0" fill="#52606d"/>
+<polyline points="930,123.0 990,123.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="990,123.0 980,118.0 980,128.0" fill="#52606d"/>
+<rect x="30" y="225" width="420" height="50" rx="9" fill="#fdf3d8" stroke="#b7791f" stroke-width="1.6"/>
+<text x="240.0" y="246.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Wait</text>
+<text x="240.0" y="264.5" font-size="12.5" text-anchor="middle" fill="#52606d">anything unknown counts as no. The next night comes</text>
+<polyline points="120,171 120,225" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="120,225 115,215 125,215" fill="#52606d"/>
+<text x="130" y="204" font-size="12.5" text-anchor="start" fill="#52606d">no</text>
+<polyline points="360,171 360,225" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="360,225 355,215 365,215" fill="#52606d"/>
+<text x="370" y="204" font-size="12.5" text-anchor="start" fill="#52606d">no</text>
+<text x="600" y="240" font-size="12.5" text-anchor="middle" fill="#52606d">optional, for guests of a hypervisor</text>
+<text x="600" y="257" font-size="12.5" text-anchor="middle" fill="#52606d">refused or no answer: no update</text>
+<polyline points="1080,171 1080,300 120,300 120,345" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="120,345 115,335 125,335" fill="#52606d"/>
+<text x="1070" y="204" font-size="12.5" text-anchor="end" fill="#52606d">well</text>
+<text x="1070" y="290" font-size="12.5" text-anchor="end" fill="#52606d">not well: no restart, straight to step 7</text>
+<rect x="30" y="345" width="180" height="96" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
+<text x="120.0" y="381.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">6. Restart</text>
+<text x="120.0" y="399.0" font-size="12.5" text-anchor="middle" fill="#52606d">only if needed, allowed</text>
+<text x="120.0" y="416.0" font-size="12.5" text-anchor="middle" fill="#52606d">and in time. Check again</text>
+<rect x="270" y="345" width="180" height="96" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="360.0" y="381.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">7. Report</text>
+<text x="360.0" y="399.0" font-size="12.5" text-anchor="middle" fill="#52606d">signed, to the Warden:</text>
+<text x="360.0" y="416.0" font-size="12.5" text-anchor="middle" fill="#52606d">well, or not well</text>
+<rect x="510" y="345" width="180" height="96" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="600.0" y="381.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">8. Confirm</text>
+<text x="600.0" y="399.0" font-size="12.5" text-anchor="middle" fill="#52606d">heartbeat is healthy and</text>
+<text x="600.0" y="416.0" font-size="12.5" text-anchor="middle" fill="#52606d">an outside probe answers</text>
+<rect x="750" y="345" width="180" height="96" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
+<text x="840.0" y="381.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Done</text>
+<text x="840.0" y="399.0" font-size="12.5" text-anchor="middle" fill="#52606d">the Warden closes</text>
+<text x="840.0" y="416.0" font-size="12.5" text-anchor="middle" fill="#52606d">the recovery</text>
+<polyline points="210,393.0 270,393.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="270,393.0 260,388.0 260,398.0" fill="#52606d"/>
+<polyline points="450,393.0 510,393.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="510,393.0 500,388.0 500,398.0" fill="#52606d"/>
+<text x="478" y="385.0" font-size="12.5" text-anchor="middle" fill="#52606d">well</text>
+<polyline points="690,393.0 750,393.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="750,393.0 740,388.0 740,398.0" fill="#52606d"/>
+<text x="718" y="385.0" font-size="12.5" text-anchor="middle" fill="#52606d">yes</text>
+<rect x="270" y="500" width="180" height="82" rx="9" fill="#fde8e8" stroke="#c53030" stroke-width="1.6"/>
+<text x="360.0" y="529.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Roll back</text>
+<text x="360.0" y="547.0" font-size="12.5" text-anchor="middle" fill="#52606d">the Warden restores the</text>
+<text x="360.0" y="564.0" font-size="12.5" text-anchor="middle" fill="#52606d">snapshot and starts it</text>
+<polyline points="360,441 360,500" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="360,500 355,490 365,490" fill="#52606d"/>
+<text x="370" y="466" font-size="12.5" text-anchor="start" fill="#52606d">not well,</text>
+<text x="370" y="483" font-size="12.5" text-anchor="start" fill="#52606d">or no report</text>
+<rect x="510" y="500" width="180" height="82" rx="9" fill="#fdf3d8" stroke="#b7791f" stroke-width="1.6"/>
+<text x="600.0" y="529.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Frozen</text>
+<text x="600.0" y="547.0" font-size="12.5" text-anchor="middle" fill="#52606d">nobody can tell what is</text>
+<text x="600.0" y="564.0" font-size="12.5" text-anchor="middle" fill="#52606d">right: a person decides</text>
+<polyline points="640,441 640,500" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="640,500 635,490 645,490" fill="#52606d"/>
+<text x="650" y="476" font-size="12.5" text-anchor="start" fill="#52606d">not in time</text>
+<polyline points="450,541 480,541 480,418 510,418" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="510,418 500,413 500,423" fill="#52606d"/>
+<text x="474" y="598" font-size="12.5" text-anchor="middle" fill="#52606d">after a rollback, step 8 again</text>
+<rect x="990" y="345" width="180" height="96" rx="9" fill="#f1f4f7" stroke="#7b8794" stroke-width="1.6"/>
+<text x="1080.0" y="381.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">In the morning</text>
+<text x="1080.0" y="399.0" font-size="12.5" text-anchor="middle" fill="#52606d">compare the plan with</text>
+<text x="1080.0" y="416.0" font-size="12.5" text-anchor="middle" fill="#52606d">what has happened</text>
+<polyline points="930,393 990,393" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="990,393 980,388 980,398" fill="#52606d"/>
+<text x="750" y="540" font-size="12.5" text-anchor="start" fill="#52606d">Without a snapshot there are no steps 7 and 8:</text>
+<text x="750" y="557" font-size="12.5" text-anchor="start" fill="#52606d">an update that went wrong stays, and is reported.</text>
+<text x="30" y="640" font-size="16" text-anchor="start" fill="#1f2933" font-weight="700">A hypervisor is more careful</text>
+<rect x="30" y="654" width="276" height="60" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="168.0" y="680.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Fixed days</text>
+<text x="168.0" y="698.5" font-size="12.5" text-anchor="middle" fill="#52606d">restarts only on those</text>
+<rect x="318" y="654" width="276" height="60" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="456.0" y="680.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Guests first</text>
+<text x="456.0" y="698.5" font-size="12.5" text-anchor="middle" fill="#52606d">nobody works on one</text>
+<rect x="606" y="654" width="276" height="60" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="744.0" y="680.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">One at a time</text>
+<text x="744.0" y="698.5" font-size="12.5" text-anchor="middle" fill="#52606d">never two hypervisors down</text>
+<rect x="894" y="654" width="276" height="60" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="1032.0" y="680.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Stops after trouble</text>
+<text x="1032.0" y="698.5" font-size="12.5" text-anchor="middle" fill="#52606d">until a person settles it</text>
+</svg>

@@ -489,7 +489,7 @@
           <tr class="clickable" data-inc="${esc(p.incident_id)}" data-sub="diff">
             <td class="mono">${esc(shortID(p.proposal_id))}</td>
             <td class="mono">${esc(p.host)}</td>
-            <td class="mono __SHIELD_NODE_WRAP__">${esc((p.files || []).join(", ") || "—")}</td>
+            <td class="mono node-wrap">${esc((p.files || []).join(", ") || "—")}</td>
             <td><span class="badge ${OUTCOME_CLASS[p.status] || "muted"}">${esc(p.status)}</span></td>
             <td class="mono c-muted">${esc(p.reviewer_host || "—")}</td>
             <td class="mono">${esc(shortSHA(p.commit_sha))}</td>
@@ -518,8 +518,8 @@
             <td class="mono"><b>${esc(a.host)}</b><div class="c-muted">${esc(a.unit)}</div></td>
             <td><span class="badge ${outCls}">${esc(a.outcome)}</span></td>
             <td><span class="badge ${stCls}">${esc(a.status)}</span></td>
-            <td class="__SHIELD_NODE_WRAP__ mono" title="${esc(a.error_sig)}">${esc(a.error_sig || "—")}</td>
-            <td class="__SHIELD_NODE_WRAP__" title="${esc(a.fix_summary)}">${esc(a.fix_summary || "—")}</td>
+            <td class="node-wrap mono" title="${esc(a.error_sig)}">${esc(a.error_sig || "—")}</td>
+            <td class="node-wrap" title="${esc(a.fix_summary)}">${esc(a.fix_summary || "—")}</td>
             <td class="mono c-muted">${esc(a.model || "—")}</td>
             <td class="mono c-muted">${fmtDateTime(a.ts)}</td>
           </tr>`;

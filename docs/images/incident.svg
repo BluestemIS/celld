@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" width="1200" height="740" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, DejaVu Sans, sans-serif">
-<title id="t">What happens when a service fails</title><desc id="d">The node notices, looks whether the cause is elsewhere, passes six checks and has the service restarted. If that does not help, a model may suggest a change, which the Steward and a reviewer check before the host applies it. A change that does not help is taken back and a person is told.</desc>
-<rect width="1200" height="740" rx="14" fill="#ffffff" stroke="#d9e2ec"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 880" width="1200" height="880" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, DejaVu Sans, sans-serif">
+<title id="t">What happens when a service fails</title><desc id="d">The node notices, looks whether the cause is elsewhere, passes six checks and has the service restarted. If that does not help, a model may suggest a restart or a change. The Steward and a reviewer check a change before the host applies it. A change that does not help is taken back and a person is told. What has helped goes to a memory that the model reads next time.</desc>
+<rect width="1200" height="880" rx="14" fill="#ffffff" stroke="#d9e2ec"/>
 <text x="30" y="42" font-size="22" text-anchor="start" fill="#1f2933" font-weight="700">What happens when a service fails</text>
 <rect x="30" y="75" width="180" height="96" rx="9" fill="#f1f4f7" stroke="#7b8794" stroke-width="1.6"/>
 <text x="120.0" y="111.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">1. Notice</text>
 <text x="120.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">systemd state</text>
-<text x="120.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">or a failed probe</text>
+<text x="120.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">or failed probes</text>
 <rect x="270" y="75" width="180" height="96" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
 <text x="360.0" y="111.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">2. Look around</text>
 <text x="360.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">Is the cause</text>
@@ -19,9 +19,8 @@
 <text x="840.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">by the executor,</text>
 <text x="840.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">then look again</text>
 <rect x="990" y="75" width="180" height="96" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
-<text x="1080.0" y="111.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Well again</text>
-<text x="1080.0" y="129.0" font-size="12.5" text-anchor="middle" fill="#52606d">and it stays well:</text>
-<text x="1080.0" y="146.0" font-size="12.5" text-anchor="middle" fill="#52606d">incident closed</text>
+<text x="1080.0" y="119.5" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Well again</text>
+<text x="1080.0" y="137.5" font-size="12.5" text-anchor="middle" fill="#52606d">incident closed</text>
 <polyline points="210,123.0 270,123.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
 <polygon points="270,123.0 260,118.0 260,128.0" fill="#52606d"/>
 <polyline points="450,123.0 510,123.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
@@ -33,83 +32,95 @@
 <polyline points="930,123.0 990,123.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
 <polygon points="990,123.0 980,118.0 980,128.0" fill="#52606d"/>
 <text x="958" y="115.0" font-size="12.5" text-anchor="middle" fill="#52606d">well</text>
-<rect x="270" y="225" width="180" height="66" rx="9" fill="#fdf3d8" stroke="#b7791f" stroke-width="1.6"/>
-<text x="360.0" y="254.5" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Wait</text>
-<text x="360.0" y="272.5" font-size="12.5" text-anchor="middle" fill="#52606d">restart nothing here</text>
-<rect x="510" y="225" width="180" height="66" rx="9" fill="#fde8e8" stroke="#c53030" stroke-width="1.6"/>
-<text x="600.0" y="254.5" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Change nothing</text>
-<text x="600.0" y="272.5" font-size="12.5" text-anchor="middle" fill="#52606d">and report why</text>
-<polyline points="360.0,171 360.0,225" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="360.0,225 355.0,215 365.0,215" fill="#52606d"/>
-<text x="370.0" y="204" font-size="12.5" text-anchor="start" fill="#52606d">yes</text>
-<polyline points="600.0,171 600.0,225" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="600.0,225 595.0,215 605.0,215" fill="#52606d"/>
-<text x="610.0" y="204" font-size="12.5" text-anchor="start" fill="#52606d">no</text>
-<polyline points="840.0,171 840.0,330 120.0,330 120.0,385" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="120.0,385 115.0,375 125.0,375" fill="#52606d"/>
-<text x="850.0" y="204" font-size="12.5" text-anchor="start" fill="#52606d">still broken</text>
-<text x="132.0" y="348" font-size="12.5" text-anchor="start" fill="#52606d">optional: needs a language model and managed files</text>
-<rect x="30" y="385" width="180" height="96" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
-<text x="120.0" y="421.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">5. Suggest</text>
-<text x="120.0" y="439.0" font-size="12.5" text-anchor="middle" fill="#52606d">a model reads masked</text>
-<text x="120.0" y="456.0" font-size="12.5" text-anchor="middle" fill="#52606d">copies, has no access</text>
-<rect x="270" y="385" width="180" height="96" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
-<text x="360.0" y="421.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">6. Check</text>
-<text x="360.0" y="439.0" font-size="12.5" text-anchor="middle" fill="#52606d">Steward: scope,</text>
-<text x="360.0" y="456.0" font-size="12.5" text-anchor="middle" fill="#52606d">signature, fit</text>
-<rect x="510" y="385" width="180" height="96" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
-<text x="600.0" y="421.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">7. Review</text>
-<text x="600.0" y="439.0" font-size="12.5" text-anchor="middle" fill="#52606d">second judge, on</text>
-<text x="600.0" y="456.0" font-size="12.5" text-anchor="middle" fill="#52606d">another hypervisor</text>
-<rect x="750" y="385" width="180" height="96" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
-<text x="840.0" y="421.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">8. Apply</text>
-<text x="840.0" y="439.0" font-size="12.5" text-anchor="middle" fill="#52606d">executor checks the</text>
-<text x="840.0" y="456.0" font-size="12.5" text-anchor="middle" fill="#52606d">signatures, then writes</text>
-<rect x="990" y="385" width="180" height="96" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
-<text x="1080.0" y="429.5" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Well again</text>
-<text x="1080.0" y="447.5" font-size="12.5" text-anchor="middle" fill="#52606d">incident closed</text>
-<polyline points="210,433.0 270,433.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="270,433.0 260,428.0 260,438.0" fill="#52606d"/>
-<text x="238" y="425.0" font-size="12.5" text-anchor="middle" fill="#52606d">change</text>
-<polyline points="450,433.0 510,433.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="510,433.0 500,428.0 500,438.0" fill="#52606d"/>
-<text x="478" y="425.0" font-size="12.5" text-anchor="middle" fill="#52606d">ok</text>
-<polyline points="690,433.0 750,433.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="750,433.0 740,428.0 740,438.0" fill="#52606d"/>
-<text x="718" y="425.0" font-size="12.5" text-anchor="middle" fill="#52606d">ok</text>
-<polyline points="930,433.0 990,433.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="990,433.0 980,428.0 980,438.0" fill="#52606d"/>
-<text x="958" y="425.0" font-size="12.5" text-anchor="middle" fill="#52606d">well</text>
-<rect x="30" y="520" width="660" height="46" rx="9" fill="#fdf3d8" stroke="#b7791f" stroke-width="1.6"/>
-<text x="360.0" y="548.0" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Refused, no idea, or not safe: a person decides</text>
-<polyline points="120.0,481 120.0,520" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="120.0,520 115.0,510 125.0,510" fill="#52606d"/>
-<polyline points="360.0,481 360.0,520" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="360.0,520 355.0,510 365.0,510" fill="#52606d"/>
-<polyline points="600.0,481 600.0,520" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="600.0,520 595.0,510 605.0,510" fill="#52606d"/>
-<rect x="750" y="520" width="420" height="46" rx="9" fill="#fde8e8" stroke="#c53030" stroke-width="1.6"/>
-<text x="960.0" y="548.0" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">No better: taken back, and a person is told</text>
-<polyline points="840.0,481 840.0,520" fill="none" stroke="#52606d" stroke-width="1.8"/>
-<polygon points="840.0,520 835.0,510 845.0,510" fill="#52606d"/>
-<text x="30" y="606" font-size="16" text-anchor="start" fill="#1f2933" font-weight="700">The six checks, right before every change</text>
-<rect x="30" y="622" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
-<text x="120.0" y="654.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Authority</text>
-<text x="120.0" y="672.5" font-size="12.5" text-anchor="middle" fill="#52606d">may this service act?</text>
-<rect x="222" y="622" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
-<text x="312.0" y="654.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Pause switch</text>
-<text x="312.0" y="672.5" font-size="12.5" text-anchor="middle" fill="#52606d">nobody has paused it</text>
-<rect x="414" y="622" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
-<text x="504.0" y="654.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Allow list</text>
-<text x="504.0" y="672.5" font-size="12.5" text-anchor="middle" fill="#52606d">unit or file is on it</text>
-<rect x="606" y="622" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
-<text x="696.0" y="654.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Budget</text>
-<text x="696.0" y="672.5" font-size="12.5" text-anchor="middle" fill="#52606d">limits are not used up</text>
-<rect x="798" y="622" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
-<text x="888.0" y="654.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Lease</text>
-<text x="888.0" y="672.5" font-size="12.5" text-anchor="middle" fill="#52606d">nobody else is at work</text>
-<rect x="990" y="622" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
-<text x="1080.0" y="654.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Journal</text>
-<text x="1080.0" y="672.5" font-size="12.5" text-anchor="middle" fill="#52606d">the start is on record</text>
-<text x="600" y="722" font-size="13" text-anchor="middle" fill="#52606d">One that fails or cannot be asked means no. After a crash, the journal keeps a change from being repeated.</text>
+<rect x="270" y="225" width="180" height="82" rx="9" fill="#fdf3d8" stroke="#b7791f" stroke-width="1.6"/>
+<text x="360.0" y="254.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Wait</text>
+<text x="360.0" y="272.0" font-size="12.5" text-anchor="middle" fill="#52606d">restart nothing here,</text>
+<text x="360.0" y="289.0" font-size="12.5" text-anchor="middle" fill="#52606d">also in signed maintenance</text>
+<rect x="510" y="225" width="180" height="82" rx="9" fill="#fde8e8" stroke="#c53030" stroke-width="1.6"/>
+<text x="600.0" y="262.5" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Change nothing</text>
+<text x="600.0" y="280.5" font-size="12.5" text-anchor="middle" fill="#52606d">and report why</text>
+<polyline points="360,171 360,225" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="360,225 355,215 365,215" fill="#52606d"/>
+<text x="370" y="204" font-size="12.5" text-anchor="start" fill="#52606d">yes</text>
+<polyline points="600,171 600,225" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="600,225 595,215 605,215" fill="#52606d"/>
+<text x="610" y="204" font-size="12.5" text-anchor="start" fill="#52606d">no</text>
+<polyline points="840,171 840,352 120,352 120,410" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="120,410 115,400 125,400" fill="#52606d"/>
+<text x="850" y="204" font-size="12.5" text-anchor="start" fill="#52606d">still broken</text>
+<text x="132" y="372" font-size="12.5" text-anchor="start" fill="#52606d">optional: needs a language model. It can also suggest one more restart. Steps 6 to 8 need managed files</text>
+<rect x="30" y="410" width="180" height="96" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="120.0" y="446.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">5. Suggest</text>
+<text x="120.0" y="464.0" font-size="12.5" text-anchor="middle" fill="#52606d">a model reads masked</text>
+<text x="120.0" y="481.0" font-size="12.5" text-anchor="middle" fill="#52606d">copies and the memory</text>
+<rect x="270" y="410" width="180" height="96" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="360.0" y="446.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">6. Check</text>
+<text x="360.0" y="464.0" font-size="12.5" text-anchor="middle" fill="#52606d">Steward: scope,</text>
+<text x="360.0" y="481.0" font-size="12.5" text-anchor="middle" fill="#52606d">signature, fit</text>
+<rect x="510" y="410" width="180" height="96" rx="9" fill="#eee9fb" stroke="#6b46c1" stroke-width="1.6"/>
+<text x="600.0" y="446.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">7. Review</text>
+<text x="600.0" y="464.0" font-size="12.5" text-anchor="middle" fill="#52606d">second judge, on</text>
+<text x="600.0" y="481.0" font-size="12.5" text-anchor="middle" fill="#52606d">another hypervisor</text>
+<rect x="750" y="410" width="180" height="96" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
+<text x="840.0" y="446.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">8. Apply</text>
+<text x="840.0" y="464.0" font-size="12.5" text-anchor="middle" fill="#52606d">executor checks the</text>
+<text x="840.0" y="481.0" font-size="12.5" text-anchor="middle" fill="#52606d">signatures, then writes</text>
+<rect x="990" y="410" width="180" height="96" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
+<text x="1080.0" y="446.0" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Well again</text>
+<text x="1080.0" y="464.0" font-size="12.5" text-anchor="middle" fill="#52606d">incident closed,</text>
+<text x="1080.0" y="481.0" font-size="12.5" text-anchor="middle" fill="#52606d">cure on probation</text>
+<polyline points="210,458.0 270,458.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="270,458.0 260,453.0 260,463.0" fill="#52606d"/>
+<text x="238" y="450.0" font-size="12.5" text-anchor="middle" fill="#52606d">change</text>
+<polyline points="450,458.0 510,458.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="510,458.0 500,453.0 500,463.0" fill="#52606d"/>
+<text x="478" y="450.0" font-size="12.5" text-anchor="middle" fill="#52606d">ok</text>
+<polyline points="690,458.0 750,458.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="750,458.0 740,453.0 740,463.0" fill="#52606d"/>
+<text x="718" y="450.0" font-size="12.5" text-anchor="middle" fill="#52606d">ok</text>
+<polyline points="930,458.0 990,458.0" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="990,458.0 980,453.0 980,463.0" fill="#52606d"/>
+<text x="958" y="450.0" font-size="12.5" text-anchor="middle" fill="#52606d">well</text>
+<rect x="30" y="545" width="660" height="50" rx="9" fill="#fdf3d8" stroke="#b7791f" stroke-width="1.6"/>
+<text x="360.0" y="575.0" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Refused, no idea, or not safe: a person decides</text>
+<polyline points="120,506 120,545" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="120,545 115,535 125,535" fill="#52606d"/>
+<polyline points="360,506 360,545" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="360,545 355,535 365,535" fill="#52606d"/>
+<polyline points="600,506 600,545" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="600,545 595,535 605,535" fill="#52606d"/>
+<rect x="750" y="545" width="180" height="50" rx="9" fill="#fde8e8" stroke="#c53030" stroke-width="1.6"/>
+<text x="840.0" y="566.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">No better</text>
+<text x="840.0" y="584.5" font-size="12.5" text-anchor="middle" fill="#52606d">taken back, a person is told</text>
+<polyline points="840,506 840,545" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="840,545 835,535 845,535" fill="#52606d"/>
+<rect x="30" y="635" width="1140" height="66" rx="9" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.6"/>
+<text x="600.0" y="664.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Memory: what has helped, and what has not</text>
+<text x="600.0" y="682.5" font-size="12.5" text-anchor="middle" fill="#52606d">The service stays well: the cure counts as verified. It fails again: relapsed. A suggestion that did not help is kept too.</text>
+<polyline points="1080,506 1080,635" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="1080,635 1075,625 1085,625" fill="#52606d"/>
+<polyline points="30,668 15,668 15,458 30,458" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="30,458 20,453 20,463" fill="#52606d"/>
+<text x="1070" y="622" font-size="12.5" text-anchor="end" fill="#52606d">remember</text>
+<text x="38" y="622" font-size="12.5" text-anchor="start" fill="#52606d">recall, next time</text>
+<text x="30" y="741" font-size="16" text-anchor="start" fill="#1f2933" font-weight="700">The six checks, right before every change</text>
+<rect x="30" y="757" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="120.0" y="789.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Authority</text>
+<text x="120.0" y="807.5" font-size="12.5" text-anchor="middle" fill="#52606d">may this service act?</text>
+<rect x="222" y="757" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="312.0" y="789.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Pause switch</text>
+<text x="312.0" y="807.5" font-size="12.5" text-anchor="middle" fill="#52606d">nobody has paused it</text>
+<rect x="414" y="757" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="504.0" y="789.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Allow list</text>
+<text x="504.0" y="807.5" font-size="12.5" text-anchor="middle" fill="#52606d">unit or file is on it</text>
+<rect x="606" y="757" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="696.0" y="789.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Budget</text>
+<text x="696.0" y="807.5" font-size="12.5" text-anchor="middle" fill="#52606d">limits are not used up</text>
+<rect x="798" y="757" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="888.0" y="789.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Lease</text>
+<text x="888.0" y="807.5" font-size="12.5" text-anchor="middle" fill="#52606d">nobody else is at work</text>
+<rect x="990" y="757" width="180" height="72" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="1080.0" y="789.5" font-size="14" text-anchor="middle" fill="#1f2933" font-weight="700">Journal</text>
+<text x="1080.0" y="807.5" font-size="12.5" text-anchor="middle" fill="#52606d">the start is on record</text>
+<text x="600" y="857" font-size="13" text-anchor="middle" fill="#52606d">One that fails or cannot be asked means no. After a crash, the journal keeps a change from being repeated.</text>
 </svg>

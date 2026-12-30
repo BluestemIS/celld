@@ -6,7 +6,7 @@ Named after a rhizome — a root network with no central stem — each host runs
 
 > **Status: experimental.** rhizod was built for one small fleet. The configuration may change between versions. Every role starts in `observe` mode and changes nothing until you say so. Read [the security model](docs/architecture.md#security-model) before you change that.
 
-![A node and an executor on each Linux host, a Warden on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator](docs/images/overview.svg)
+![A node, an executor and an optional AI session on each Linux host, a Warden and an executor on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator. Beside the mesh: memory, language model, traces and metrics](docs/images/overview.svg)
 
 ## What it does
 

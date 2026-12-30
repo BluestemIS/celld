@@ -6,11 +6,11 @@ A central controller that repairs hosts needs root on all of them, and nothing i
 
 One exception: a broken guest cannot put itself back to a snapshot, so its hypervisor does that.
 
-![A node and an executor on each Linux host, a Warden on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator](images/overview.svg)
+![A node, an executor and an optional AI session on each Linux host, a Warden and an executor on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator. Beside the mesh: memory, language model, traces and metrics](images/overview.svg)
 
 ## One incident
 
-![What happens when a service fails: notice, look around, six checks, restart. If that does not help: suggest, check, review, apply, and take it back if it is no better](images/incident.svg)
+![What happens when a service fails: notice, look around, six checks, restart. If that does not help: suggest, check, review, apply, and take it back if it is no better. What has helped goes to the memory](images/incident.svg)
 
 1. **Notice.** The node looks at its units every few seconds: systemd state and, if you set one, an HTTP probe.
 2. **Look around.** It sends a symptom and checks for an *inhibition*: a note from another host that it has the same trouble at the root. If a dependency is down, the node waits.
@@ -52,6 +52,8 @@ A guest asks the Warden of its hypervisor for a snapshot before it changes itsel
 | Nobody can tell what is right | Freezes the recovery. `rhizod recovery` shows it, and a person closes it |
 
 ## Updates
+
+![How a host updates itself at night: plan, ask the group, snapshot, install, check, restart if needed, report, confirm. If it goes wrong, the Warden rolls back, and if nobody can tell, a person decides](images/update.svg)
 
 The node reads a [package scan](configuration.md#package-scan) and plans. With `self_care.act` it installs the updates in the window, but only if the host is well, no peer of its `group` is down or busy, and nobody has paused the mesh. Afterwards it checks units and apps again. The executor starts `rhizod-update.service`, a unit that you write, so no caller can choose the command.
 
