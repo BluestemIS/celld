@@ -291,7 +291,8 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 	for _, msg := range copies {
 		var e envelope.Envelope
 		must(json.Unmarshal([]byte(msg.Header.Get(envelope.Header)), &e))
-		must(thief[e.Role+"."+e.From].PublishMsg(&nats.Msg{Subject: msg.Subject, Data: msg.Data, Header: msg.Header}))
+		hdr := nats.Header{envelope.Header: []string{msg.Header.Get(envelope.Header)}}
+		must(thief[e.Role+"."+e.From].PublishMsg(&nats.Msg{Subject: msg.Subject, Data: msg.Data, Header: hdr}))
 		must(thief[e.Role+"."+e.From].PublishMsg(&nats.Msg{Subject: msg.Subject, Data: msg.Data}))
 	}
 	for _, c := range thief {
