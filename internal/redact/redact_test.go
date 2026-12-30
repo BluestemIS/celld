@@ -94,9 +94,9 @@ func TestRedactSecretsAndCanaries(t *testing.T) {
 
 	metrics := sc.Metrics("serve")
 	for _, want := range []string{
-		`celld_redactions_total{role="serve",destination="llm"}`,
-		`celld_redaction_blocks_total{role="serve",destination="llm",reason="canary"} 1`,
-		`celld_redaction_blocks_total{role="serve",destination="mesh",reason="binary"} 1`,
+		`rhizod_redactions_total{role="serve",destination="llm"}`,
+		`rhizod_redaction_blocks_total{role="serve",destination="llm",reason="canary"} 1`,
+		`rhizod_redaction_blocks_total{role="serve",destination="mesh",reason="binary"} 1`,
 	} {
 		if !strings.Contains(metrics, want) {
 			t.Fatalf("missing metric %q in:\n%s", want, metrics)
@@ -180,7 +180,7 @@ func TestMarshalAndCheck(t *testing.T) {
 		}
 	}
 	m := s.Metrics("serve")
-	for _, w := range []string{`celld_redactions_total{role="serve",destination="mesh"} 5`, `{role="serve",destination="review",reason="secret"} 4`, `{role="serve",destination="review",reason="canary"} 1`} {
+	for _, w := range []string{`rhizod_redactions_total{role="serve",destination="mesh"} 5`, `{role="serve",destination="review",reason="secret"} 4`, `{role="serve",destination="review",reason="canary"} 1`} {
 		if !strings.Contains(m, w) {
 			t.Errorf("no %s in\n%s", w, m)
 		}
@@ -267,7 +267,7 @@ func TestOrdinaryLogsStay(t *testing.T) {
 	for _, in := range []string{
 		"PWD=/var/lib/x OLDPWD=/root",
 		"bypass=enabled compass: north, tests pass: 1200",
-		"private_key: /etc/ssl/private/x.key  signing_key_file=/etc/celld/keys/a.key",
+		"private_key: /etc/ssl/private/x.key  signing_key_file=/etc/rhizod/keys/a.key",
 		"max_tokens=4096 tokens: 81234 tokens=12.5",
 		"GET http://db.mesh.example:8123/ping?user=a@b.c 200",
 		"proxy http://127.0.0.1:8080/x to admin@example.org",

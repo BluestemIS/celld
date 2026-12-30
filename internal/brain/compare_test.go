@@ -12,20 +12,20 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
 )
 
 // TestCompare gives a real model made-up incidents through one harness, and prints how it did. Nothing here is a failure:
 //
-//	CELLD_COMPARE=pi|celld CELLD_COMPARE_URL=http://host:8080/v1 [CELLD_COMPARE_N=3] [CELLD_COMPARE_MODEL=vendor/model for
-//	OpenRouter, then with OPENROUTER_API_KEY] [CELLD_BIN=...] [CELLD_TEST_PI=pi] go test -v -run TestCompare ./internal/brain
+//	RHIZOD_COMPARE=pi|rhizod RHIZOD_COMPARE_URL=http://host:8080/v1 [RHIZOD_COMPARE_N=3] [RHIZOD_COMPARE_MODEL=vendor/model for
+//	OpenRouter, then with OPENROUTER_API_KEY] [RHIZOD_BIN=...] [RHIZOD_TEST_PI=pi] go test -v -run TestCompare ./internal/brain
 func TestCompare(t *testing.T) {
-	h := os.Getenv("CELLD_COMPARE")
+	h := os.Getenv("RHIZOD_COMPARE")
 	if h == "" {
-		t.Skip("CELLD_COMPARE is not set")
+		t.Skip("RHIZOD_COMPARE is not set")
 	}
-	n, _ := strconv.Atoi(os.Getenv("CELLD_COMPARE_N"))
+	n, _ := strconv.Atoi(os.Getenv("RHIZOD_COMPARE_N"))
 	n = max(1, n)
 	noise := func(n int) string {
 		var b strings.Builder
@@ -66,9 +66,9 @@ func TestCompare(t *testing.T) {
 		var line []string
 		for i := range n {
 			dir := t.TempDir()
-			cfg := Config{Budget: budget.Open(filepath.Join(dir, "b.json")), Gate: authority.New("serve", authority.Enforce), Enabled: true, Harness: h, CelldBin: os.Getenv("CELLD_BIN"),
-				PiBin: os.Getenv("CELLD_TEST_PI"), AgentHome: filepath.Join(dir, "home"), LocalBaseURL: os.Getenv("CELLD_COMPARE_URL"), TimeoutSec: 90}
-			if m := os.Getenv("CELLD_COMPARE_MODEL"); m != "" {
+			cfg := Config{Budget: budget.Open(filepath.Join(dir, "b.json")), Gate: authority.New("serve", authority.Enforce), Enabled: true, Harness: h, RhizodBin: os.Getenv("RHIZOD_BIN"),
+				PiBin: os.Getenv("RHIZOD_TEST_PI"), AgentHome: filepath.Join(dir, "home"), LocalBaseURL: os.Getenv("RHIZOD_COMPARE_URL"), TimeoutSec: 90}
+			if m := os.Getenv("RHIZOD_COMPARE_MODEL"); m != "" {
 				cfg.LocalBaseURL, cfg.FallbackModel = "", m
 			}
 			c.inc.IncidentID, c.inc.Host, c.inc.Unit, c.inc.Detail = strconv.Itoa(i), "lab", "labsvc.service", "state=failed"

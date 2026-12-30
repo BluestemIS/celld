@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/durable"
-	"celld/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/envelope"
 	"gopkg.in/yaml.v3"
 )
 
@@ -45,17 +45,17 @@ func validScope(s string) bool { return s == All || hostName.MatchString(s) }
 
 // Config is part of the connection settings of every role.
 type Config struct {
-	KeysFile string `yaml:"keys_file"` // public keys, default /etc/celld/control_keys.yaml
-	SeenFile string `yaml:"seen_file"` // memory of this host, default /var/lib/celld/control.json
+	KeysFile string `yaml:"keys_file"` // public keys, default /etc/rhizod/control_keys.yaml
+	SeenFile string `yaml:"seen_file"` // memory of this host, default /var/lib/rhizod/control.json
 }
 
 // WithDefaults fills in the usual paths.
 func (c Config) WithDefaults() Config {
 	if c.KeysFile == "" {
-		c.KeysFile = "/etc/celld/control_keys.yaml"
+		c.KeysFile = "/etc/rhizod/control_keys.yaml"
 	}
 	if c.SeenFile == "" {
-		c.SeenFile = "/var/lib/celld/control.json"
+		c.SeenFile = "/var/lib/rhizod/control.json"
 	}
 	return c
 }
@@ -167,7 +167,7 @@ func seal(name string, key ed25519.PrivateKey, body any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := json.Marshal(signed{string(b), base64.StdEncoding.EncodeToString(ed25519.Sign(key, envelope.Canonical("celld/"+name, string(b))))})
+	out, err := json.Marshal(signed{string(b), base64.StdEncoding.EncodeToString(ed25519.Sign(key, envelope.Canonical("rhizod/"+name, string(b))))})
 	if err == nil && len(out) > maxRecord {
 		err = errors.New("record too large")
 	}
@@ -201,7 +201,7 @@ func open(name string, data []byte, keys []ed25519.PublicKey, display bool, body
 	sig, err := base64.StdEncoding.DecodeString(s.Sig)
 	ok := display
 	for _, k := range keys {
-		ok = ok || err == nil && ed25519.Verify(k, envelope.Canonical("celld/"+name, s.Body), sig)
+		ok = ok || err == nil && ed25519.Verify(k, envelope.Canonical("rhizod/"+name, s.Body), sig)
 	}
 	if !ok {
 		return "", fmt.Errorf("%s has no valid signature", name)

@@ -34,7 +34,7 @@ func BootVerifiedSubject(host string) string {
 	return fmt.Sprintf("mesh.host.%s.warden.boot_verified", host)
 }
 
-// SnapshotRequest is a request from a guest cell asking its parent hypervisor
+// SnapshotRequest is a request from a guest node asking its parent hypervisor
 // Warden to take a ZFS snapshot and arm an autonomous rollback timer.
 type SnapshotRequest struct {
 	RequestID        string    `json:"request_id"`
@@ -64,7 +64,7 @@ type SnapshotGrant struct {
 	Timestamp time.Time `json:"ts"`
 }
 
-// BootVerified is a confirmation from a guest cell reporting whether a change succeeded.
+// BootVerified is a confirmation from a guest node reporting whether a change succeeded.
 // Healthy=true stops the rollback, Healthy=false starts it. The guest repeats it every ReportInterval, each time as a new
 // message, until a SnapshotGrant with its RequestID and another State than Armed answers.
 type BootVerified struct {

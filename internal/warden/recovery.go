@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/durable"
-	"celld/internal/journal"
-	"celld/internal/protocol"
-	"celld/internal/sensor"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/sensor"
 )
 
 // States of a recovery. The file of a guest exists from before its snapshot until its health is confirmed. While it
@@ -218,14 +218,14 @@ func (w *Warden) change(instance, id string, from []string, fn func(r *Recovery)
 		return r, nil
 	})
 	if err != nil && !errors.Is(err, errGone) {
-		log.Printf("celld warden: recovery of %s: %v", instance, err)
+		log.Printf("rhizod warden: recovery of %s: %v", instance, err)
 	}
 	_ = w.flushMetrics()
 	return r, err
 }
 
 func (w *Warden) note(r *Recovery, result, detail string) {
-	log.Printf("celld warden: recovery of %s: %s: %s", r.Instance, result, detail)
+	log.Printf("rhizod warden: recovery of %s: %s: %s", r.Instance, result, detail)
 	if w.nc.Connected() {
 		_ = w.nc.PublishAudit(protocol.AuditEvent{Host: w.cfg.Host, Event: "warden_recovery", IncidentID: r.IncidentID,
 			Unit: "incus:" + r.Instance, Action: "recovery", Result: result, Detail: detail})
@@ -238,7 +238,7 @@ func (w *Warden) freeze(r *Recovery, why string) {
 		return // the next round tries again
 	}
 	if err := w.leases.Journal().Add(now.record(journal.Unknown, why)); err != nil {
-		log.Printf("celld warden: %v", err)
+		log.Printf("rhizod warden: %v", err)
 	}
 	w.note(now, Frozen, why)
 }
@@ -246,11 +246,11 @@ func (w *Warden) freeze(r *Recovery, why string) {
 func (w *Warden) finish(r *Recovery, why string) {
 	now, err := closeRecovery(w.dir, r.Instance, r.ID, why, r.State)
 	if err != nil {
-		log.Printf("celld warden: recovery of %s: %v", r.Instance, err)
+		log.Printf("rhizod warden: recovery of %s: %v", r.Instance, err)
 		return
 	}
 	if err := w.leases.Journal().Add(now.record(journal.OK, why)); err != nil {
-		log.Printf("celld warden: %v", err)
+		log.Printf("rhizod warden: %v", err)
 	}
 	w.note(now, "closed", why)
 	_ = w.flushMetrics()

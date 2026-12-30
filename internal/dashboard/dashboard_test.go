@@ -21,11 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/broker"
-	"celld/internal/control"
-	"celld/internal/gitops"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/gitops"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 )
 
@@ -134,18 +134,18 @@ func TestParsePrometheusInstantAndRange(t *testing.T) {
 		"status":"success",
 		"data":{
 			"result":[
-				{"metric":{"__name__":"celld_unit_healthy","instance":"node1","unit":"demo-db.service"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_warden_up","instance":"hv1"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_warden_zpool_healthy","instance":"hv1"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_warden_oci_running","instance":"hv1","exported_instance":"celldash"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_warden_oci_healthy","instance":"hv1","exported_instance":"celldash"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_warden_replica_running","instance":"hv1","exported_instance":"backup-node1"},"value":[1700000000,"0"]},
-				{"metric":{"__name__":"celld_perimeter_up","instance":"firewall"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_perimeter_pf_enabled","instance":"firewall"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_perimeter_pf_states","instance":"firewall"},"value":[1700000000,"242"]},
-				{"metric":{"__name__":"celld_perimeter_dns_ok","instance":"firewall"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_perimeter_iface_up","instance":"firewall","iface":"em1"},"value":[1700000000,"1"]},
-				{"metric":{"__name__":"celld_perimeter_service_running","instance":"firewall","service":"unbound"},"value":[1700000000,"1"]}
+				{"metric":{"__name__":"rhizod_unit_healthy","instance":"node1","unit":"demo-db.service"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_warden_up","instance":"hv1"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_warden_zpool_healthy","instance":"hv1"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_warden_oci_running","instance":"hv1","exported_instance":"rhizodash"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_warden_oci_healthy","instance":"hv1","exported_instance":"rhizodash"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_warden_replica_running","instance":"hv1","exported_instance":"backup-node1"},"value":[1700000000,"0"]},
+				{"metric":{"__name__":"rhizod_perimeter_up","instance":"firewall"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_perimeter_pf_enabled","instance":"firewall"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_perimeter_pf_states","instance":"firewall"},"value":[1700000000,"242"]},
+				{"metric":{"__name__":"rhizod_perimeter_dns_ok","instance":"firewall"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_perimeter_iface_up","instance":"firewall","iface":"em1"},"value":[1700000000,"1"]},
+				{"metric":{"__name__":"rhizod_perimeter_service_running","instance":"firewall","service":"unbound"},"value":[1700000000,"1"]}
 			]
 		}
 	}`)
@@ -156,7 +156,7 @@ func TestParsePrometheusInstantAndRange(t *testing.T) {
 	if len(ps.units) != 1 || ps.units[0].Unit != "demo-db.service" || !ps.units[0].Healthy {
 		t.Fatalf("unexpected units: %+v", ps.units)
 	}
-	if len(ps.wardens) != 1 || len(ps.wardens[0].OCIApps) != 1 || ps.wardens[0].OCIApps[0].Name != "celldash" {
+	if len(ps.wardens) != 1 || len(ps.wardens[0].OCIApps) != 1 || ps.wardens[0].OCIApps[0].Name != "rhizodash" {
 		t.Fatalf("unexpected wardens: %+v", ps.wardens)
 	}
 	if len(ps.wardens[0].Replicas) != 1 || ps.wardens[0].ReplicasRunning != 0 {
@@ -270,16 +270,16 @@ func TestReadOnlyNATSACL(t *testing.T) {
 
 	srvCert, srvKey := mustLeafCert(t, dir, "broker", caCert, caKey, "localhost")
 	admCert, admKey := mustLeafCert(t, dir, "admin", caCert, caKey, "mgmt1.mesh.example")
-	roCert, roKey := mustLeafCert(t, dir, "dash", caCert, caKey, "celldash.mesh.example")
+	roCert, roKey := mustLeafCert(t, dir, "dash", caCert, caKey, "rhizodash.mesh.example")
 
 	natsConf := filepath.Join(dir, "nats.conf")
 	jsDir := filepath.Join(dir, "js")
 	confText := fmt.Sprintf(`
-server_name: "celld-test"
+server_name: "rhizod-test"
 listen: "127.0.0.1:-1"
 jetstream {
   store_dir: %q
-  domain: "celld"
+  domain: "rhizod"
 }
 tls {
   cert_file: %q
@@ -304,7 +304,7 @@ authorization {
       }
     },
     {
-      user: "celldash.mesh.example"
+      user: "rhizodash.mesh.example"
       permissions: {
         publish: {
           allow: [
@@ -364,14 +364,14 @@ authorization {
 	})
 	_ = adm.Conn().FlushTimeout(2 * time.Second)
 
-	// Start read-only collector with celldash.mesh.example cert.
+	// Start read-only collector with rhizodash.mesh.example cert.
 	c := NewCollector(Config{
 		NATS: nervous.Config{
 			URL:      b.ClientURL(),
 			CertFile: roCert,
 			KeyFile:  roKey,
 			CAFile:   caPath,
-			Name:     "celldash-test",
+			Name:     "rhizodash-test",
 		},
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -381,7 +381,7 @@ authorization {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		snap := c.Snapshot()
-		if snap.NATSConnected && snap.Counts.TotalCells >= 1 && snap.Counts.EventsBuffered >= 1 {
+		if snap.NATSConnected && snap.Counts.TotalNodes >= 1 && snap.Counts.EventsBuffered >= 1 {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -390,9 +390,9 @@ authorization {
 	if !snap.NATSConnected {
 		t.Fatalf("expected read-only collector to connect, err=%s", snap.NATSError)
 	}
-	if snap.Counts.TotalCells != 1 || snap.Counts.EventsBuffered < 1 {
-		t.Fatalf("expected replayed cell and event, got cells=%d events=%d err=%s",
-			snap.Counts.TotalCells, snap.Counts.EventsBuffered, snap.NATSError)
+	if snap.Counts.TotalNodes != 1 || snap.Counts.EventsBuffered < 1 {
+		t.Fatalf("expected replayed node and event, got nodes=%d events=%d err=%s",
+			snap.Counts.TotalNodes, snap.Counts.EventsBuffered, snap.NATSError)
 	}
 
 	if !snap.PausedGlobal || !strings.Contains(snap.PauseReason, "missing") {
@@ -483,7 +483,7 @@ func mustLeafCert(t *testing.T, dir, prefix string, caCert *x509.Certificate, ca
 func TestBlindPerimeterIsNotADisabledFirewall(t *testing.T) {
 	for val, unknown := range map[string]bool{"0": true, "1": false} {
 		ps, err := ParsePrometheusInstant([]byte(`{"status":"success","data":{"resultType":"vector","result":[
-			{"metric":{"__name__":"celld_perimeter_pf_known","instance":"firewall"},"value":[1700000000,"` + val + `"]}]}}`))
+			{"metric":{"__name__":"rhizod_perimeter_pf_known","instance":"firewall"},"value":[1700000000,"` + val + `"]}]}}`))
 		if err != nil || ps.perimeter.PFUnknown != unknown {
 			t.Fatalf("known=%s: %+v err=%v", val, ps.perimeter, err)
 		}

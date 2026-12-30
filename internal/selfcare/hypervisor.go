@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // What is different on a hypervisor: it restarts on fixed days, may take long to go down, waits longer for its turn, and
@@ -126,7 +126,7 @@ func (k *Keeper) remember(u *Attempt, now time.Time) {
 // unsettled adds a reason to hold as long as nobody has looked at the last bad restart.
 func (k *Keeper) unsettled(sit Situation) Situation {
 	if b := k.st.Bad; b != nil && b.Restart {
-		sit.Holds = append(sit.Holds[:len(sit.Holds):len(sit.Holds)], "the restart of "+b.At.Local().Format("Jan 2")+" went wrong and nobody has settled it (celld care -settled)")
+		sit.Holds = append(sit.Holds[:len(sit.Holds):len(sit.Holds)], "the restart of "+b.At.Local().Format("Jan 2")+" went wrong and nobody has settled it (rhizod care -settled)")
 	}
 	return sit
 }

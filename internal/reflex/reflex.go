@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/sensor"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/sensor"
 )
 
 // Hands restarts units. It decides about limits, the pause switch and the lease of the host, and counts.
@@ -17,7 +17,7 @@ type Hands interface {
 	Restart(ctx context.Context, unit, incident string, afterRepair bool) error
 }
 
-// Policy controls when the cell asks for a restart.
+// Policy controls when the node asks for a restart.
 type Policy struct {
 	Gate       *authority.Gate
 	Cooldown   time.Duration
@@ -52,7 +52,7 @@ func New(sys sensor.SystemdRunner, hands Hands, p Policy) *Engine {
 	return &Engine{sys: sys, hands: hands, policy: p}
 }
 
-// Allow tells whether the cell would ask for a restart of unit now. The executor can still refuse it.
+// Allow tells whether the node would ask for a restart of unit now. The executor can still refuse it.
 func (e *Engine) Allow(unit string) (bool, string) {
 	if err := e.policy.Budget.Check(budget.Restart(unit, e.policy.MaxPerHour, e.policy.Cooldown)); err != nil {
 		return false, err.Error()

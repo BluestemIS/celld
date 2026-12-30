@@ -17,15 +17,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/durable"
-	"celld/internal/envelope"
-	"celld/internal/guard"
-	"celld/internal/nervous"
-	"celld/internal/opik"
-	"celld/internal/protocol"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/guard"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/opik"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/nats-io/nats.go"
 )
 
@@ -42,7 +42,7 @@ type StewardConfig struct {
 	// ProtectedPaths of the repository that no proposal may change, besides the built-in ones.
 	ProtectedPaths []string `yaml:"protected_paths,omitempty"`
 
-	// How many proposals of one host go to review. A cell with honest intentions needs less, see quickRefusals there.
+	// How many proposals of one host go to review. A node with honest intentions needs less, see quickRefusals there.
 	MaxPerHour int    `yaml:"max_proposals_per_hour,omitempty"` // default 10
 	MaxPerDay  int    `yaml:"max_proposals_per_day,omitempty"`  // default 30
 	BudgetFile string `yaml:"budget_file,omitempty"`            // default proposals.json beside seen_file
@@ -90,7 +90,7 @@ func NewSteward(cfg StewardConfig, nc *nervous.Client, oc *opik.Client) (*Stewar
 		return nil, err
 	}
 	if cfg.SeenFile == "" {
-		cfg.SeenFile = "/var/lib/celld/seen-steward.log"
+		cfg.SeenFile = "/var/lib/rhizod/seen-steward.log"
 	}
 	var files *Setup
 	if cfg.MetricsFile != "" {
@@ -150,13 +150,13 @@ func (s *Steward) loadPeerApprovals() {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			log.Printf("celld steward: read %s: %v", path, err)
+			log.Printf("rhizod steward: read %s: %v", path, err)
 		}
 		return
 	}
 	var loaded map[string]map[string]peerPair
 	if err := json.Unmarshal(b, &loaded); err != nil {
-		log.Printf("celld steward: parse %s: %v", path, err)
+		log.Printf("rhizod steward: parse %s: %v", path, err)
 		return
 	}
 	s.peerApprovals = current(loaded)
@@ -221,7 +221,7 @@ func (s *Steward) Guard() *envelope.Guard { return s.guard }
 
 // Metrics is for one caller at a time.
 func (s *Steward) Metrics() string {
-	return "# HELP celld_steward_up Always 1 when the Steward is running.\n# TYPE celld_steward_up gauge\ncelld_steward_up 1\n" +
+	return "# HELP rhizod_steward_up Always 1 when the Steward is running.\n# TYPE rhizod_steward_up gauge\nrhizod_steward_up 1\n" +
 		roleMetrics(s.nc, s.files, s.guard)
 }
 
@@ -231,7 +231,7 @@ func roleMetrics(nc *nervous.Client, files *Setup, guard *envelope.Guard) string
 	if nc.Connected() {
 		connected = 1
 	}
-	return fmt.Sprintf("# HELP celld_%[1]s_nats_connected 1 when connected to the mesh.\n# TYPE celld_%[1]s_nats_connected gauge\ncelld_%[1]s_nats_connected %[2]d\n", role, connected) +
+	return fmt.Sprintf("# HELP rhizod_%[1]s_nats_connected 1 when connected to the mesh.\n# TYPE rhizod_%[1]s_nats_connected gauge\nrhizod_%[1]s_nats_connected %[2]d\n", role, connected) +
 		nc.Gate().Metrics() + nervous.ControlMetrics(role, nc.ControlUsable()) + files.Metrics(role, time.Now()) +
 		envelope.Metrics(guard) + redact.Default.Metrics(role)
 }
@@ -250,7 +250,7 @@ func (s *Steward) Run(ctx context.Context) error {
 				err = fmt.Errorf("%s wants to undo a change of %q", from, u.Host)
 			}
 			if err != nil {
-				log.Printf("celld steward: %v", err)
+				log.Printf("rhizod steward: %v", err)
 				return
 			}
 			s.HandleUndo(ctx, u)
@@ -261,7 +261,7 @@ func (s *Steward) Run(ctx context.Context) error {
 			err = fmt.Errorf("%s sent a proposal of %q", from, p.Host)
 		}
 		if err != nil {
-			log.Printf("celld steward: %v", err)
+			log.Printf("rhizod steward: %v", err)
 			return
 		}
 		s.HandleProposal(ctx, p)
@@ -278,7 +278,7 @@ func (s *Steward) Run(ctx context.Context) error {
 			err = fmt.Errorf("%s sent a verdict of %q", from, v.ReviewerHost)
 		}
 		if err != nil {
-			log.Printf("celld steward: %v", err)
+			log.Printf("rhizod steward: %v", err)
 			return
 		}
 		s.HandleVerdict(ctx, v)
@@ -291,7 +291,7 @@ func (s *Steward) Run(ctx context.Context) error {
 	sub3, err := s.nc.SubscribeAll("mesh.proposals.*.pull", func(m *nats.Msg) {
 		pr, host, err := envelope.Receive[PullRequest](s.guard, envelope.Pull, m)
 		if err != nil {
-			log.Printf("celld steward: %v", err)
+			log.Printf("rhizod steward: %v", err)
 			return
 		}
 		if pr.Host != "" && pr.Host != host {
@@ -300,16 +300,16 @@ func (s *Steward) Run(ctx context.Context) error {
 		// Answer only the host that asked. The Steward must not publish to any subject a request names.
 		id, ok := strings.CutPrefix(pr.Reply, protocol.PullReplyPrefix(host))
 		if !ok || id == "" || id != protocol.SanitizeToken(id) {
-			log.Printf("celld steward: pull from %s rejected: invalid reply subject", host)
+			log.Printf("rhizod steward: pull from %s rejected: invalid reply subject", host)
 			return
 		}
 		st, err := s.BuildHostState(host)
 		if err != nil {
-			log.Printf("celld steward: BuildHostState(%s) failed: %v", host, err)
+			log.Printf("rhizod steward: BuildHostState(%s) failed: %v", host, err)
 			return
 		}
 		if err := s.sign.Publish(s.nc.Conn(), envelope.State, pr.Reply, st); err != nil {
-			log.Printf("celld steward: state for %s not sent: %v", host, err)
+			log.Printf("rhizod steward: state for %s not sent: %v", host, err)
 		}
 	})
 	if err != nil {
@@ -317,7 +317,7 @@ func (s *Steward) Run(ctx context.Context) error {
 	}
 	defer func() { _ = sub3.Unsubscribe() }()
 
-	log.Printf("celld steward running host=%s repo=%s trusted=%d", s.cfg.Host, s.cfg.RepoDir, len(s.trust.Hosts))
+	log.Printf("rhizod steward running host=%s repo=%s trusted=%d", s.cfg.Host, s.cfg.RepoDir, len(s.trust.Hosts))
 	<-ctx.Done()
 	return nil
 }
@@ -463,7 +463,7 @@ func (s *Steward) validateProposal(p Proposal) error {
 	if p.ProposalID == "" || p.IncidentID == "" || p.Host == "" {
 		return fmt.Errorf("missing proposal_id, incident_id, or host")
 	}
-	th, ok := s.trust.VerifyHost(p.Host, envelope.Cell, p.CanonicalBytes(), p.ProposerSig)
+	th, ok := s.trust.VerifyHost(p.Host, envelope.Node, p.CanonicalBytes(), p.ProposerSig)
 	if !ok {
 		return fmt.Errorf("invalid proposer Ed25519 signature for %q", p.Host)
 	}
@@ -594,7 +594,7 @@ func (s *Steward) fileAt(commit, rel string) (string, error) {
 // preview gives what Git makes of files with the diff. It uses an index of its own and changes neither the working tree nor
 // HEAD. The caller holds repo.
 func (s *Steward) preview(commit, diff string, files []string) (map[string]string, error) {
-	dir, err := os.MkdirTemp("", "celld-preview-*")
+	dir, err := os.MkdirTemp("", "rhizod-preview-*")
 	if err != nil {
 		return nil, fmt.Errorf("temp dir for diff preview: %w", err)
 	}
@@ -626,7 +626,7 @@ func (s *Steward) preview(commit, diff string, files []string) (map[string]strin
 	return after, nil
 }
 
-// checkBaseCommit rejects proposals built against a stale HEAD commit. A cell does not know the commit and
+// checkBaseCommit rejects proposals built against a stale HEAD commit. A node does not know the commit and
 // may leave it out. For the commit it is the one that the review was made against, see applyAndCommit.
 func (s *Steward) checkBaseCommit(base string) error {
 	base = strings.TrimSpace(base)
@@ -761,7 +761,7 @@ func (s *Steward) pushState(host string) {
 		err = s.sign.Publish(s.nc.Conn(), envelope.State, StateSubject(host), st)
 	}
 	if err != nil {
-		log.Printf("celld steward: state for %s not sent: %v", host, err)
+		log.Printf("rhizod steward: state for %s not sent: %v", host, err)
 	}
 }
 
@@ -818,7 +818,7 @@ func (s *Steward) undo(ctx context.Context, u Undo) (sha string, files []string,
 	commit := ""
 	for _, entry := range strings.Split(list, "\x01") {
 		f := strings.SplitN(strings.TrimSpace(entry), "\x00", 3)
-		if len(f) != 3 || !strings.HasPrefix(f[2], fmt.Sprintf("celld-agent(%s): ", u.Host)) ||
+		if len(f) != 3 || !strings.HasPrefix(f[2], fmt.Sprintf("rhizod-agent(%s): ", u.Host)) ||
 			!strings.Contains(f[2]+"\n", "\nProposal-ID: "+u.ProposalID+"\n") {
 			continue
 		}
@@ -853,7 +853,7 @@ func (s *Steward) undo(ctx context.Context, u Undo) (sha string, files []string,
 	if err != nil {
 		return "", nil, err
 	}
-	sha, err = s.commitDiff(u.ProposalID, u.Host, diff, fmt.Sprintf("celld-undo(%s): the last change did not help\n\nUndoes-Proposal: %s\nUndoes-Commit: %s\nGate-Host: %s\n",
+	sha, err = s.commitDiff(u.ProposalID, u.Host, diff, fmt.Sprintf("rhizod-undo(%s): the last change did not help\n\nUndoes-Proposal: %s\nUndoes-Commit: %s\nGate-Host: %s\n",
 		u.Host, u.ProposalID, commit, s.cfg.Host))
 	return sha, files, err
 }
@@ -867,7 +867,7 @@ func (s *Steward) applyAndCommit(ctx context.Context, req ReviewRequest, v PeerV
 	if err := s.nc.MayAct(ctx, "commit", p.Host, s.cfg.Host, p.Host); err != nil {
 		return "", err
 	}
-	msg := fmt.Sprintf("celld-agent(%s): %s\n\nIncident-ID: %s\nProposal-ID: %s\nProposal-Digest: %s\nProposer: %s (%s)\nProposer-Sig: %s\nGate-Host: %s\nGate-Sig: %s\nPeer-Reviewer: %s (%s)\nPeer-Model: %s\nPeer-Sig: %s\n",
+	msg := fmt.Sprintf("rhizod-agent(%s): %s\n\nIncident-ID: %s\nProposal-ID: %s\nProposal-Digest: %s\nProposer: %s (%s)\nProposer-Sig: %s\nGate-Host: %s\nGate-Sig: %s\nPeer-Reviewer: %s (%s)\nPeer-Model: %s\nPeer-Sig: %s\n",
 		p.Host, strings.TrimSpace(p.SymptomSummary),
 		p.IncidentID, p.ProposalID, p.Digest(),
 		p.Host, p.Hypervisor, p.ProposerSig,
@@ -937,7 +937,7 @@ func (s *Steward) commitDiff(id, host, diff, msg string) (string, error) {
 		undo := s.apply("--index", "-R")
 		undo.Stdin = strings.NewReader(diff)
 		if out, err := undo.CombinedOutput(); err != nil {
-			log.Printf("celld steward: proposal %s is not committed and still in the working tree: %s (%v)", id, strings.TrimSpace(string(out)), err)
+			log.Printf("rhizod steward: proposal %s is not committed and still in the working tree: %s (%v)", id, strings.TrimSpace(string(out)), err)
 		}
 	}()
 	if !s.gate.Allow("commit", host) {
@@ -981,12 +981,12 @@ func (s *Steward) reject(ctx context.Context, p Proposal, start time.Time, reaso
 
 func (s *Steward) publishResult(res ProposalResult) {
 	if err := s.sign.Publish(s.nc.Conn(), envelope.Result, ResultSubject(res.ProposalID), res); err != nil {
-		log.Printf("celld steward: result of %s not sent: %v", res.ProposalID, err)
+		log.Printf("rhizod steward: result of %s not sent: %v", res.ProposalID, err)
 	}
 }
 
 func (s *Steward) audit(event, incID, host, result, detail string) {
-	log.Printf("celld steward event=%s host=%s result=%s detail=%q", event, host, result, detail)
+	log.Printf("rhizod steward event=%s host=%s result=%s detail=%q", event, host, result, detail)
 	_ = s.nc.PublishAudit(protocol.AuditEvent{
 		Host:       s.cfg.Host,
 		Event:      event,

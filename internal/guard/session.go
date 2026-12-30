@@ -14,10 +14,10 @@ var sessionTools = map[string]map[string]bool{
 	"edit": {"path": true, "edits": true, "oldText": true, "newText": true},
 }
 
-// EvaluateSession decides about a tool call of an AI session of a cell. The session may read what the cell has put into
+// EvaluateSession decides about a tool call of an AI session of a node. The session may read what the node has put into
 // dir, and edit the copies in dir/files. It says "allow", so that no answer is never taken for a yes.
 func EvaluateSession(tool string, input map[string]any, cwd, dir string) Decision {
-	block := func(why string) Decision { return Decision{Decision: "block", Reason: "celld guard: " + why} }
+	block := func(why string) Decision { return Decision{Decision: "block", Reason: "rhizod guard: " + why} }
 	args, ok := sessionTools[tool]
 	if !ok {
 		return block("tool not allowed: " + tool)

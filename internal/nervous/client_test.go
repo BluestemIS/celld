@@ -19,11 +19,11 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/broker"
-	"celld/internal/control"
-	"celld/internal/control/controltest"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // testMesh is one broker with rules that can change.
@@ -147,7 +147,7 @@ func TestReconnectAfterRefusal(t *testing.T) {
 			if c.nc.IsClosed() {
 				t.Fatalf("the client has given up: %v", c.nc.LastError())
 			}
-			if n := out.count("celld nats:"); n != 1 || out.count("refuses this client") != 1 {
+			if n := out.count("rhizod nats:"); n != 1 || out.count("refuses this client") != 1 {
 				t.Errorf("logged %d times: %s", n, out.b.String())
 			}
 			m.rules(t, "node1.lan", "ca.crt")
@@ -196,7 +196,7 @@ func TestControlUsable(t *testing.T) {
 		if want {
 			n = 1
 		}
-		if text := ControlMetrics("execd", err); (err == nil) != want || !strings.HasSuffix(text, fmt.Sprintf("celld_control_usable{role=\"execd\"} %d\n", n)) {
+		if text := ControlMetrics("execd", err); (err == nil) != want || !strings.HasSuffix(text, fmt.Sprintf("rhizod_control_usable{role=\"execd\"} %d\n", n)) {
 			t.Errorf("want %t: %v %s", want, err, text)
 		}
 	}

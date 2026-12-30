@@ -11,17 +11,17 @@ import (
 	"slices"
 	"strings"
 
-	"celld/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/envelope"
 	"gopkg.in/yaml.v3"
 )
 
 // TrustedHost is an Ed25519 public key of a host and the roles for which it signs. A host can have several:
-// its reviewer has a key of its own, so that the cell next to it cannot vote.
+// its reviewer has a key of its own, so that the node next to it cannot vote.
 type TrustedHost struct {
 	Host       string `yaml:"host"`
 	Hypervisor string `yaml:"hypervisor"`
 	PubKeyB64  string `yaml:"pubkey"`
-	// Roles are the roles for which this key may sign messages: cell, warden, steward, reviewer. None means none.
+	// Roles are the roles for which this key may sign messages: node, warden, steward, reviewer. None means none.
 	Roles []string `yaml:"roles"`
 }
 

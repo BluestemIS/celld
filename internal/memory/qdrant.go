@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/protocol"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 // SetKey adds the API key in file to a request to Qdrant. It is read for each request, so that a new key needs no restart.
@@ -39,7 +39,7 @@ type Config struct {
 	Enabled       bool            `yaml:"enabled"`
 	QdrantURL     string          `yaml:"qdrant_url"`      // e.g. http://127.0.0.1:6333
 	QdrantKeyFile string          `yaml:"qdrant_key_file"` // file with the API key of Qdrant; empty: it asks for none
-	Collection    string          `yaml:"collection"`      // e.g. celld_antibodies
+	Collection    string          `yaml:"collection"`      // e.g. rhizod_antibodies
 	EmbedURL      string          `yaml:"embed_url"`       // e.g. http://127.0.0.1:11434/v1/embeddings
 	EmbedModel    string          `yaml:"embed_model"`     // e.g. nomic-embed-text
 	VectorSize    int             `yaml:"vector_size"`     // default 768
@@ -82,7 +82,7 @@ func New(cfg Config) *Client {
 		return nil
 	}
 	if cfg.Collection == "" {
-		cfg.Collection = "celld_antibodies"
+		cfg.Collection = "rhizod_antibodies"
 	}
 	if cfg.VectorSize <= 0 {
 		cfg.VectorSize = 768

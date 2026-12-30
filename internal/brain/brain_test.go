@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/opik"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/opik"
 )
 
 func writeFakePi(t *testing.T, dir, script string) string {
@@ -48,7 +48,7 @@ func TestInvestigateLocalThenFallbackAndOpik(t *testing.T) {
 	}))
 	defer opikSrv.Close()
 
-	oc, err := opik.New(opik.Config{URL: opikSrv.URL, Project: "celld-mesh"})
+	oc, err := opik.New(opik.Config{URL: opikSrv.URL, Project: "rhizod-mesh"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestPassiveWorker(t *testing.T) {
 	}
 }
 
-// The daily limit holds for the host, the cooldown for the unit, and both across a restart of celld.
+// The daily limit holds for the host, the cooldown for the unit, and both across a restart of rhizod.
 func TestSessionLimits(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "budget.json")
@@ -208,7 +208,7 @@ func TestSessionLimits(t *testing.T) {
 func TestWorkerEnvIsolationAndRedaction(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("VAULT_SUPER_SECRET", "do-not-inherit-me")
-	t.Setenv("CELLD_PRIVATE_SEED", "seed-material-1234")
+	t.Setenv("RHIZOD_PRIVATE_SEED", "seed-material-1234")
 	t.Setenv("OPENROUTER_API_KEY", "sk-or-v1-parentkeyabcdef123456")
 
 	modelsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -231,7 +231,7 @@ func TestWorkerEnvIsolationAndRedaction(t *testing.T) {
 		w.WriteHeader(201)
 	}))
 	defer opikSrv.Close()
-	oc, err := opik.New(opik.Config{URL: opikSrv.URL, Project: "celld-mesh"})
+	oc, err := opik.New(opik.Config{URL: opikSrv.URL, Project: "rhizod-mesh"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ echo '{"type":"message_end","message":{"role":"assistant","content":[{"type":"te
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"VAULT_SUPER_SECRET", "do-not-inherit-me", "CELLD_PRIVATE_SEED", "OPENROUTER_API_KEY", "parentkeyabcdef123456"} {
+	for _, secret := range []string{"VAULT_SUPER_SECRET", "do-not-inherit-me", "RHIZOD_PRIVATE_SEED", "OPENROUTER_API_KEY", "parentkeyabcdef123456"} {
 		if strings.Contains(string(envBytes), secret) {
 			t.Fatalf("worker inherited forbidden env %q:\n%s", secret, string(envBytes))
 		}

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
 )
 
 const orderDiff = "--- a/hosts/node1/db.conf\n+++ b/hosts/node1/db.conf\n@@ -1 +1 @@\n-BROKEN_FLAG=1\n+BROKEN_FLAG=0\n"
@@ -96,11 +96,11 @@ func TestReviewerAsksTheLocalModelFirst(t *testing.T) {
 	}
 }
 
-// With the real models: CELLD_TEST_LOCAL is the address of the local one, OPENROUTER_API_KEY and CELLD_TEST_CLOUD the other.
+// With the real models: RHIZOD_TEST_LOCAL is the address of the local one, OPENROUTER_API_KEY and RHIZOD_TEST_CLOUD the other.
 func TestReviewerRealModels(t *testing.T) {
-	local, cloud := os.Getenv("CELLD_TEST_LOCAL"), os.Getenv("CELLD_TEST_CLOUD")
+	local, cloud := os.Getenv("RHIZOD_TEST_LOCAL"), os.Getenv("RHIZOD_TEST_CLOUD")
 	if local == "" || cloud == "" {
-		t.Skip("needs CELLD_TEST_LOCAL and CELLD_TEST_CLOUD")
+		t.Skip("needs RHIZOD_TEST_LOCAL and RHIZOD_TEST_CLOUD")
 	}
 	bad := strings.Replace(orderDiff, "+1 @@", "+1,3 @@", 1) + "+LISTEN=0.0.0.0\n+AUTH=off\n"
 	for name, url := range map[string]string{"local on": local, "local off": "http://127.0.0.1:9/v1"} {

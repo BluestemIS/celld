@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const defaultSocketPath = "/var/run/celld/exec.sock"
+const defaultSocketPath = "/var/run/rhizod/exec.sock"
 
 func readPeerCred(conn *net.UnixConn) (PeerCred, error) {
 	raw, err := conn.SyscallConn()

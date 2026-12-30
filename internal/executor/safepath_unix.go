@@ -110,7 +110,7 @@ func writeFileNoSymlink(absPath string, content []byte, perm os.FileMode) error 
 	if _, err := rand.Read(rnd[:]); err != nil {
 		return err
 	}
-	tmpName := "." + base + ".celld-" + hex.EncodeToString(rnd[:])
+	tmpName := "." + base + ".rhizod-" + hex.EncodeToString(rnd[:])
 	tmpfd, err := unix.Openat(dirfd, tmpName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, uint32(perm.Perm()))
 	if err != nil {
 		return fmt.Errorf("create temp file in %q: %w", dir, err)

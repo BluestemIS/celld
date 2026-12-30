@@ -9,12 +9,12 @@ import (
 )
 
 // TestSingleOwnerRace verifies:
-// Four competing writers (gitops, scheduler, ansible, celld-drift) concurrently race to acquire
+// Four competing writers (gitops, scheduler, ansible, rhizod-drift) concurrently race to acquire
 // ownership over one file resource and its restart unit. Exactly one writer wins per round,
 // no dual-owner overlap occurs, and after the winner releases, the next round grants cleanly.
 func TestSingleOwnerRace(t *testing.T) {
 	st := newStore()
-	writers := []string{"gitops", "scheduler", "ansible", "celld-drift"}
+	writers := []string{"gitops", "scheduler", "ansible", "rhizod-drift"}
 	managers := make([]*Manager, len(writers))
 	for i, w := range writers {
 		managers[i] = NewManager(st, Config{

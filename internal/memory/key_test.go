@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"celld/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/authority"
 )
 
 // Qdrant gets the key, a new one without a restart, and the service that makes the embeddings never sees it.

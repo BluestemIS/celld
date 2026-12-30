@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 var now = time.Date(2026, 12, 29, 12, 30, 0, 0, time.UTC)
@@ -21,7 +21,7 @@ const (
 	newKernel = "6.1.20-amd64"
 )
 
-// good is hv1 with nothing in the way: a broker of three, an app without a cell, and a replica of a guest of hv2.
+// good is hv1 with nothing in the way: a broker of three, an app without a node, and a replica of a guest of hv2.
 func good() (Facts, View) {
 	f := Facts{BootID: "one", Boot: now.Add(-72 * time.Hour), Kernel: oldKernel, Next: newKernel, Tools: "2.2.2-1", Loaded: "2.2.2-1",
 		Modules: map[string]string{oldKernel: "2.2.2-1", newKernel: "2.2.2-1"}, Lacks: map[string][]string{},
@@ -36,7 +36,7 @@ func good() (Facts, View) {
 		Beats: []protocol.Heartbeat{beat("guest1", "hv1"), beat("hv1", "hv1"), beat("hv2", "hv2"), beat("node1", "hv2"), beat("node2", ""), beat("broker0", "hv1")}}
 	v.Beats[2].Machine = &protocol.Machine{Kernel: oldKernel, Guests: []string{"node1"}}
 	for range 3 {
-		v.Brokers = append(v.Brokers, []string{"celld-node1", "celld-node2", "celld-broker0"})
+		v.Brokers = append(v.Brokers, []string{"rhizod-node1", "rhizod-node2", "rhizod-broker0"})
 	}
 	return f, v
 }
@@ -99,12 +99,12 @@ func TestMayNotGoDown(t *testing.T) {
 		"recoveries unread":    {func(_ *Facts, v *View) { v.RecoveryErr = errors.New("denied") }, Unknown, "recoveries of the guests: denied"},
 		"heartbeats unread":    {func(_ *Facts, v *View) { v.BeatsErr = errors.New("no answer") }, Unknown, "who has reported"},
 
-		"two brokers here": {beat("node1", func(b *protocol.Heartbeat) { b.Hypervisor = "hv1" }), Brokers, "only 1 of 3 brokers would be left (here: celld-node1, celld-broker0)"},
-		"the only broker":  {func(_ *Facts, v *View) { v.Brokers = [][]string{{"celld-broker0"}} }, Brokers, "only 0 of 1"},
-		"one of two":       {func(_ *Facts, v *View) { v.Brokers = [][]string{{"celld-broker0", "celld-node1"}} }, Brokers, "only 1 of 2"},
-		"in one stream":    {func(_ *Facts, v *View) { v.Brokers[2] = []string{"celld-broker0", "celld-guest1", "celld-node1"} }, Brokers, "only 1 of 3"},
-		"broker away":      {func(_ *Facts, v *View) { v.BrokersErr = errors.New("broker celld-node1 is away or behind") }, Brokers, "is away"},
-		"broker somewhere": {func(_ *Facts, v *View) { v.Brokers[0][0] = "celld-new" }, Unknown, "where the broker celld-new runs"},
+		"two brokers here": {beat("node1", func(b *protocol.Heartbeat) { b.Hypervisor = "hv1" }), Brokers, "only 1 of 3 brokers would be left (here: rhizod-node1, rhizod-broker0)"},
+		"the only broker":  {func(_ *Facts, v *View) { v.Brokers = [][]string{{"rhizod-broker0"}} }, Brokers, "only 0 of 1"},
+		"one of two":       {func(_ *Facts, v *View) { v.Brokers = [][]string{{"rhizod-broker0", "rhizod-node1"}} }, Brokers, "only 1 of 2"},
+		"in one stream":    {func(_ *Facts, v *View) { v.Brokers[2] = []string{"rhizod-broker0", "rhizod-guest1", "rhizod-node1"} }, Brokers, "only 1 of 3"},
+		"broker away":      {func(_ *Facts, v *View) { v.BrokersErr = errors.New("broker rhizod-node1 is away or behind") }, Brokers, "is away"},
+		"broker somewhere": {func(_ *Facts, v *View) { v.Brokers[0][0] = "rhizod-new" }, Unknown, "where the broker rhizod-new runs"},
 		"brokers unknown":  {func(_ *Facts, v *View) { v.Brokers = nil }, Unknown, "nobody knows the brokers"},
 		"broker restarts":  {beat("node1", func(b *protocol.Heartbeat) { b.Care = care("restarting") }), Brokers, "the update of node1, which has a broker, is restarting"},
 
@@ -141,7 +141,7 @@ func TestWhatIsNotInTheWay(t *testing.T) {
 		},
 		"guest with a bad update":    func(_ *Facts, v *View) { v.at("guest1").Care = &protocol.Care{Update: "failed"} },
 		"a guest elsewhere is away":  func(_ *Facts, v *View) { v.Beats = append(v.Beats, protocol.Heartbeat{Host: "x", Hypervisor: "hv2"}) },
-		"broker without a cell":      func(_ *Facts, v *View) { v.Beats = slices.Delete(v.Beats, 3, 4) },
+		"broker without a node":      func(_ *Facts, v *View) { v.Beats = slices.Delete(v.Beats, 3, 4) },
 		"same kernel, restart of it": func(f *Facts, _ *View) { f.Next = oldKernel },
 	} {
 		f, v := good()
@@ -210,7 +210,7 @@ func TestEverythingIsBack(t *testing.T) {
 		"brokers: node1 is away":            func(_ *Facts, v *View, _ *List) { v.BrokersErr = errors.New("node1 is away") },
 		"cannot read who":                   func(_ *Facts, v *View, _ *List) { v.BeatsErr = errors.New("no") },
 		"guest gone-guest ran before":       func(_ *Facts, _ *View, l *List) { l.Guests = append(l.Guests, "gone-guest") },
-		"guest gone-cell has not reported":  func(_ *Facts, _ *View, l *List) { l.Cells = append(l.Cells, "gone-cell") },
+		"guest gone-node has not reported":  func(_ *Facts, _ *View, l *List) { l.Nodes = append(l.Nodes, "gone-node") },
 		"list of the guests is not from be": func(_ *Facts, _ *View, l *List) { l.Host = "hv2" },
 	} {
 		f, v, l := back()
@@ -236,7 +236,7 @@ func TestListIsForThisRestart(t *testing.T) {
 		"other start":  func(l *List, _ *Facts, _ *View) { l.BootID = "zero" },
 		"other kernel": func(l *List, _ *Facts, _ *View) { l.Kernel = oldKernel },
 		"a new guest":  func(_ *List, f *Facts, _ *View) { f.Guests = append(f.Guests, Guest{Name: "new", Status: "Running"}) },
-		"a new cell": func(_ *List, _ *Facts, v *View) {
+		"a new node": func(_ *List, _ *Facts, v *View) {
 			v.Beats = append(v.Beats, protocol.Heartbeat{Host: "new", Hypervisor: "hv1"})
 		},
 		"a pool lost":   func(l *List, _ *Facts, _ *View) { l.Pools = l.Pools[:1] },
@@ -470,20 +470,20 @@ func TestOldReleasesReadTheHeartbeat(t *testing.T) {
 		t.Errorf("%+v %v", old, err)
 	}
 	if data, _ = json.Marshal(protocol.Heartbeat{Host: "node1"}); strings.Contains(string(data), "machine") {
-		t.Errorf("a cell sends %s", data)
+		t.Errorf("a node sends %s", data)
 	}
 }
 
-// The brokers of the fleet before and after one of them moves from node3 to the container celld-node4 on hv1. That
-// one has no cell, so hv2 knows of it only from the heartbeat of hv1.
+// The brokers of the fleet before and after one of them moves from node3 to the container rhizod-node4 on hv1. That
+// one has no node, so hv2 knows of it only from the heartbeat of hv1.
 func TestBrokersBeforeAndAfterTheMove(t *testing.T) {
 	see := func(host string, moved bool) []Reason {
 		_, v := good()
 		guests := map[string][]string{"hv1": {"guest1"}, "hv2": {"node1", "node3"}}
-		brokers := []string{"celld-node1", "celld-node3", "celld-node2"}
+		brokers := []string{"rhizod-node1", "rhizod-node3", "rhizod-node2"}
 		if moved {
-			guests["hv1"] = append(guests["hv1"], "celld-node4")
-			brokers[1] = "celld-node4"
+			guests["hv1"] = append(guests["hv1"], "rhizod-node4")
+			brokers[1] = "rhizod-node4"
 		}
 		v.Host, v.Brokers, v.Beats = host, [][]string{brokers}, []protocol.Heartbeat{{Host: "node2"}, {Host: "node3", Hypervisor: "hv2"},
 			{Host: "node1", Hypervisor: "hv2"}, {Host: "guest1", Hypervisor: "hv1"}, {Host: "hv1", Hypervisor: "hv1", Machine: &protocol.Machine{Guests: guests["hv1"]}}, {Host: "hv2", Hypervisor: "hv2"}}

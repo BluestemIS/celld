@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/authority"
 )
 
 // A delayed callback after loss of the client must retain the obligation
@@ -26,7 +26,7 @@ func TestUninitializedCallbacks(t *testing.T) {
 	w.handleSnapshotRequest(ctx, nil)
 	w.handleBootVerified(ctx, nil)
 	w.tendAll(ctx)
-	w.pruneOldCelldSnapshots(nil, InstanceInfo{Name: "guest", Snapshots: []SnapshotInfo{{Name: "celld-expired", CreatedAt: time.Unix(1, 0)}}}, "keep")
+	w.pruneOldRhizodSnapshots(nil, InstanceInfo{Name: "guest", Snapshots: []SnapshotInfo{{Name: "rhizod-expired", CreatedAt: time.Unix(1, 0)}}}, "keep")
 	if l := ListRecoveries(dir); len(l) != 1 || l[0].State != Due {
 		t.Fatal("unresolved recovery discarded")
 	}
@@ -75,7 +75,7 @@ func TestConcurrentRecoveryMetrics(t *testing.T) {
 	}
 	writers.Wait()
 	data, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(data), "celld_warden_armed_rollbacks 1\n") {
+	if err != nil || !strings.Contains(string(data), "rhizod_warden_armed_rollbacks 1\n") {
 		t.Fatalf("recovery count missing: %v", err)
 	}
 }

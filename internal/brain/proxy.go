@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 const (
@@ -48,10 +48,10 @@ func startProxy(ctx context.Context, upstream, key, model string, red *redact.Sc
 	var calls atomic.Int64
 
 	fail := func(w http.ResponseWriter, code int, why string) {
-		log.Printf("celld brain: model proxy refused a request: %s", why)
+		log.Printf("rhizod brain: model proxy refused a request: %s", why)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "celld: " + why, "code": code}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "rhizod: " + why, "code": code}})
 	}
 	p.srv = &http.Server{
 		ReadHeaderTimeout: 10 * time.Second,
@@ -114,7 +114,7 @@ func startProxy(ctx context.Context, upstream, key, model string, red *redact.Sc
 	}
 	go func() {
 		if err := p.srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("celld brain: model proxy: %v", err)
+			log.Printf("rhizod brain: model proxy: %v", err)
 		}
 	}()
 	return p, nil

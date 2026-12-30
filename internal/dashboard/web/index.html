@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>celld — Cellular Ops Mesh</title>
+  <title>rhizod — Rhizome Ops Mesh</title>
   <link rel="icon" type="image/svg+xml" href="web/favicon.svg">
   <link rel="stylesheet" href="web/app.css">
   <script defer src="web/app.js"></script>
 </head>
 <body>
   <header class="topbar" id="topbar">
-    <a class="brand" href="#console" id="brand-link" aria-label="celld home">
+    <a class="brand" href="#console" id="brand-link" aria-label="rhizod home">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
         <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" fill="none" stroke="#4CC38A" stroke-width="1.8"/>
         <polygon points="16,7.5 23.4,11.75 23.4,20.25 16,24.5 8.6,20.25 8.6,11.75" fill="#151B22" stroke="#2D3A47" stroke-width="1.2"/>
         <circle cx="16" cy="16" r="3.4" fill="#4CC38A" id="brand-core"/>
       </svg>
-      <span class="wordmark">celld</span>
+      <span class="wordmark">rhizod</span>
     </a>
     <span class="ver-chip" id="ver-chip">dev</span>
     <span class="tb-sep" aria-hidden="true"></span>
@@ -81,14 +81,14 @@
           <span class="kicker-meta" id="vitality-meta">Heartbeats &amp; Qdrant</span>
         </div>
         <div class="hero-head">
-          <div class="hero-fig" id="cells-fig">&ndash;<small>/&ndash;</small></div>
+          <div class="hero-fig" id="nodes-fig">&ndash;<small>/&ndash;</small></div>
           <div class="hero-sub">
             <span id="oldest-hb">oldest hb: &mdash;</span>
             <span id="ab-summary">antibodies: &mdash;</span>
           </div>
         </div>
         <div class="seg-wrap">
-          <div class="seg-bar" id="domain-seg" aria-label="Cell health distribution"></div>
+          <div class="seg-bar" id="domain-seg" aria-label="Node health distribution"></div>
           <div class="seg-legend" id="domain-legend"></div>
         </div>
         <div class="spark-box">
@@ -99,7 +99,7 @@
 
       <div class="hero-col hero-map-col">
         <div class="section-kicker">
-          <span>Cellular Topology</span>
+          <span>Rhizome Topology</span>
           <span class="kicker-meta" id="topo-hint">Hover node · Click to filter</span>
         </div>
         <div class="topo-stage" id="topo-stage">
@@ -127,7 +127,7 @@
     <section class="dock" aria-label="Mesh details">
       <div class="dock-tabs">
         <div class="tablist" id="dock-tablist" role="tablist">
-          <button type="button" role="tab" data-tab="cells" aria-selected="true">Cells <em id="cnt-cells"></em></button>
+          <button type="button" role="tab" data-tab="nodes" aria-selected="true">Nodes <em id="cnt-nodes"></em></button>
           <button type="button" role="tab" data-tab="wardens" aria-selected="false">Wardens &amp; OCI <em id="cnt-wardens"></em></button>
           <button type="button" role="tab" data-tab="proposals" aria-selected="false">Proposals <em id="cnt-proposals"></em></button>
           <button type="button" role="tab" data-tab="antibodies" aria-selected="false">Antibodies <em id="cnt-antibodies"></em></button>
@@ -152,7 +152,7 @@
         <button type="button" class="jump-btn" id="jump-latest" hidden>Jump to latest</button>
       </div>
       <div class="dock-body">
-        <div class="pane" id="pane-cells" role="tabpanel"></div>
+        <div class="pane" id="pane-nodes" role="tabpanel"></div>
         <div class="pane" id="pane-wardens" role="tabpanel" hidden></div>
         <div class="pane" id="pane-proposals" role="tabpanel" hidden></div>
         <div class="pane" id="pane-antibodies" role="tabpanel" hidden></div>
@@ -207,7 +207,7 @@
       <span class="ticker-text" id="ticker-text">Waiting for live events&hellip;</span>
     </button>
     <div class="ticker-meta">
-      <span id="foot-summary">&ndash;/&ndash; Raft &middot; &ndash; cells &middot; &ndash; antibodies &middot; RO mTLS</span>
+      <span id="foot-summary">&ndash;/&ndash; Raft &middot; &ndash; nodes &middot; &ndash; antibodies &middot; RO mTLS</span>
       <span class="sse-badge" id="sse-badge" data-s="connecting"><i class="dot"></i><span>CONNECTING</span></span>
     </div>
   </footer>

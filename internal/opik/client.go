@@ -12,14 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/protocol"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 // Config configures the Opik REST tracing client.
 type Config struct {
 	URL     string `yaml:"url"`     // e.g. https://opik.example.com/api
-	Project string `yaml:"project"` // e.g. celld-mesh
+	Project string `yaml:"project"` // e.g. rhizod-mesh
 	CAFile  string `yaml:"ca_file,omitempty"`
 }
 
@@ -74,7 +74,7 @@ func New(cfg Config) (*Client, error) {
 	}
 	project := cfg.Project
 	if project == "" {
-		project = "celld-mesh"
+		project = "rhizod-mesh"
 	}
 	tr := &http.Transport{}
 	if cfg.CAFile != "" {
@@ -121,7 +121,7 @@ func (c *Client) CreateTrace(ctx context.Context, t Trace) {
 		t.StartTime = time.Now().UTC()
 	}
 	if err := c.post(ctx, "/v1/private/traces", t); err != nil {
-		log.Printf("celld opik: CreateTrace(%s) failed: %v", t.ID, err)
+		log.Printf("rhizod opik: CreateTrace(%s) failed: %v", t.ID, err)
 	}
 }
 
@@ -143,7 +143,7 @@ func (c *Client) CreateSpan(ctx context.Context, s Span) {
 		s.StartTime = time.Now().UTC()
 	}
 	if err := c.post(ctx, "/v1/private/spans", s); err != nil {
-		log.Printf("celld opik: CreateSpan(%s, trace=%s) failed: %v", s.Name, s.TraceID, err)
+		log.Printf("rhizod opik: CreateSpan(%s, trace=%s) failed: %v", s.Name, s.TraceID, err)
 	}
 }
 

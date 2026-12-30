@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"celld/internal/authority"
-	"celld/internal/lease"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 func TestHands(t *testing.T) {

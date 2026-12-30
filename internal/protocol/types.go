@@ -30,7 +30,7 @@ type Symptom struct {
 }
 
 // Inhibit broadcasts lateral inhibition for an upstream dependency so downstream
-// cells stand down instead of cascade-restarting.
+// nodes stand down instead of cascade-restarting.
 type Inhibit struct {
 	IncidentID string    `json:"incident_id"`
 	Upstream   string    `json:"upstream"`
@@ -67,7 +67,7 @@ type AuditEvent struct {
 	Purpose  string `json:"purpose,omitempty"`
 }
 
-// Heartbeat advertises cell health and Safe Island Mode state.
+// Heartbeat advertises node health and Safe Island Mode state.
 type Heartbeat struct {
 	Host       string            `json:"host"`
 	Hypervisor string            `json:"hypervisor,omitempty"`

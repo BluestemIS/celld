@@ -31,15 +31,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/envelope"
-	"celld/internal/hyper"
-	"celld/internal/journal"
-	"celld/internal/lease"
-	"celld/internal/nervous"
-	"celld/internal/redact"
-	"celld/internal/selfcare"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/hyper"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
 
 // Operations in the closed executor catalog.
@@ -63,7 +63,7 @@ const (
 	maxAfterRepair = 2
 	// UpdateUnit installs the updates of the host. What it runs is in git, and no caller can add to it. As a unit of its own
 	// it goes on when the executor stops: half an installation is worse than one that nobody watches.
-	UpdateUnit    = "celld-update.service"
+	UpdateUnit    = "rhizod-update.service"
 	updateTimeout = 45 * time.Minute
 	maxUpdates    = 2 // in 20 hours
 )
@@ -75,7 +75,7 @@ var (
 
 	// Protected units that no autonomous executor request may ever restart or reload, even if misconfigured.
 	deniedUnitPrefixes = []string{
-		"celld",
+		"rhizod",
 		"sshd",
 		"ssh.",
 		"firewalld",
@@ -88,10 +88,10 @@ var (
 
 	// Protected filesystem prefixes and markers that apply_managed_file always rejects.
 	deniedPathFragments = []string{
-		"/etc/celld/",
-		"/usr/local/etc/celld/",
-		"/var/lib/celld/",
-		"/var/db/celld/",
+		"/etc/rhizod/",
+		"/usr/local/etc/rhizod/",
+		"/var/lib/rhizod/",
+		"/var/db/rhizod/",
 		"/etc/ssh/",
 		"/etc/pam.d/",
 		"/etc/sudoers",
@@ -140,7 +140,7 @@ func (fp FilePolicy) perm() (os.FileMode, error) {
 	return os.FileMode(v), nil
 }
 
-// Config configures `celld execd`.
+// Config configures `rhizod execd`.
 type Config struct {
 	Host                string       `yaml:"host"`
 	Hypervisor          string       `yaml:"hypervisor,omitempty"`
@@ -426,8 +426,8 @@ func (s *Server) Settled(ctx context.Context, w lease.Work) (string, error) {
 	}
 	if unitNameRe.MatchString(w.Target) && s.deps.Actuator != nil {
 		state, err := s.deps.Actuator.Settled(ctx, w.Target)
-		// The cell compares only the file, so nobody else would notice that the restart is missing. "converge" is the
-		// name of this operation in the records that a cell of an older release has left.
+		// The node compares only the file, so nobody else would notice that the restart is missing. "converge" is the
+		// name of this operation in the records that a node of an older release has left.
 		if err == nil && (w.Op == OpApplyManagedFile || w.Op == "converge") {
 			state += oldFile
 		}
@@ -815,7 +815,7 @@ func (s *Server) handleApplyFile(ctx context.Context, peer PeerCred, req Request
 		return deny("digest_mismatch", "content digest does not match expected_sha256")
 	}
 
-	// The cell is not trusted to say what the content should be. A Steward must have signed it for this file.
+	// The node is not trusted to say what the content should be. A Steward must have signed it for this file.
 	approval := req.Params.ApprovalBundle
 	if s.cfg.RequirePeerApproval && (approval == nil || approval.Peer == nil) {
 		return deny("peer_unsigned", fmt.Sprintf("%s has no peer reviewer approval", fp.RepoPath))
@@ -968,7 +968,7 @@ func (s *Server) Metrics() string {
 	s.mu.Lock()
 	var lines []string
 	for k, n := range s.counts {
-		lines = append(lines, fmt.Sprintf("celld_execd_requests_total{operation=%q,status=%q,reason=%q} %d\n", k.op, k.status, k.reason, n))
+		lines = append(lines, fmt.Sprintf("rhizod_execd_requests_total{operation=%q,status=%q,reason=%q} %d\n", k.op, k.status, k.reason, n))
 	}
 	s.mu.Unlock()
 	sort.Strings(lines)
@@ -992,12 +992,12 @@ func (s *Server) Metrics() string {
 		}
 		b.WriteString(nervous.ControlMetrics(s.deps.Gate.Role(), s.mesh.ControlUsable()))
 	}
-	fmt.Fprintf(&b, "# HELP celld_execd_nats_connected 1 when the executor is connected to the mesh. Without it, it refuses every change.\n# TYPE celld_execd_nats_connected gauge\ncelld_execd_nats_connected %d\n", connected)
+	fmt.Fprintf(&b, "# HELP rhizod_execd_nats_connected 1 when the executor is connected to the mesh. Without it, it refuses every change.\n# TYPE rhizod_execd_nats_connected gauge\nrhizod_execd_nats_connected %d\n", connected)
 	b.WriteString(strings.Join(lines, ""))
 	return b.String()
 }
 
-// Client sends typed requests to a local `celld execd` Unix socket.
+// Client sends typed requests to a local `rhizod execd` Unix socket.
 type Client struct {
 	SocketPath string
 	Timeout    time.Duration
@@ -1011,7 +1011,7 @@ func NewClient(socketPath string) *Client {
 	return &Client{SocketPath: socketPath, Timeout: defaultTimeout}
 }
 
-// Call executes one typed Request against `celld execd`.
+// Call executes one typed Request against `rhizod execd`.
 func (c *Client) Call(ctx context.Context, req Request) (Response, error) {
 	var resp Response
 	if req.SchemaVersion == 0 {

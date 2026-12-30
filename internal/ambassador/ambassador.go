@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/durable"
-	"celld/internal/memory"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/memory"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/nats-io/nats.go"
 )
 
@@ -52,13 +52,13 @@ func (c *Config) applyDefaults() {
 		c.TerminalGraceSec = 3
 	}
 	if c.DigestLogFile == "" {
-		c.DigestLogFile = "/var/lib/celld/ambassador-digests.jsonl"
+		c.DigestLogFile = "/var/lib/rhizod/ambassador-digests.jsonl"
 	}
 	if c.HeartbeatSec <= 0 {
 		c.HeartbeatSec = 15
 	}
 	if c.QdrantCollection == "" {
-		c.QdrantCollection = "celld_antibodies"
+		c.QdrantCollection = "rhizod_antibodies"
 	}
 }
 
@@ -114,12 +114,12 @@ type meshSnapshot struct {
 	leader             string
 	globalPaused       bool
 	activeInhibits     int
-	cells              []cellSample
+	nodes              []nodeSample
 	antibodies         map[antibodyKey]int
 }
 
-type cellSample struct {
-	cell       string
+type nodeSample struct {
+	node       string
 	hypervisor string
 	healthy    bool
 	ageSec     float64
@@ -182,7 +182,7 @@ func (a *Ambassador) Run(ctx context.Context) error {
 		defer func(sub *nats.Subscription) { _ = sub.Unsubscribe() }(sub)
 	}
 	_ = a.nc.Conn().FlushTimeout(2 * time.Second)
-	log.Printf("celld ambassador running host=%s coalesce=%ds grace=%ds ntfy=%v log=%s",
+	log.Printf("rhizod ambassador running host=%s coalesce=%ds grace=%ds ntfy=%v log=%s",
 		a.cfg.Host, a.cfg.CoalesceWindowSec, a.cfg.TerminalGraceSec, a.cfg.NtfyURL != "" && a.cfg.NtfyTopic != "", a.cfg.DigestLogFile)
 
 	a.publishHeartbeat()
@@ -417,7 +417,7 @@ func (a *Ambassador) emitDigest(th *thread) {
 	if len(units) > 0 {
 		target += "/" + units[0]
 	}
-	title := fmt.Sprintf("[celld %s] %s (%s)", outcome, target, shortID(th.incidentID))
+	title := fmt.Sprintf("[rhizod %s] %s (%s)", outcome, target, shortID(th.incidentID))
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Incident %s (%d events, hosts=%s", shortID(th.incidentID), len(th.events), strings.Join(hosts, ","))
@@ -463,7 +463,7 @@ func (a *Ambassador) emitDigest(th *thread) {
 	a.digestsFlushed++
 	a.mu.Unlock()
 	_ = a.flushMetrics()
-	log.Printf("celld ambassador: flushed digest incident=%s outcome=%s events=%d hosts=%v inhibited=%v",
+	log.Printf("rhizod ambassador: flushed digest incident=%s outcome=%s events=%d hosts=%v inhibited=%v",
 		shortID(digest.IncidentID), digest.Outcome, digest.EventCount, digest.Hosts, digest.InhibitedHosts)
 }
 
@@ -479,7 +479,7 @@ func (a *Ambassador) appendDigestLog(d IncidentDigest) {
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(a.cfg.DigestLogFile), 0o755); err != nil {
-		log.Printf("celld ambassador: mkdir digest log failed: %v", err)
+		log.Printf("rhizod ambassador: mkdir digest log failed: %v", err)
 		return
 	}
 	b, err := redact.Default.Marshal("notify", d)
@@ -488,7 +488,7 @@ func (a *Ambassador) appendDigestLog(d IncidentDigest) {
 	}
 	f, err := os.OpenFile(a.cfg.DigestLogFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 	if err != nil {
-		log.Printf("celld ambassador: open digest log failed: %v", err)
+		log.Printf("rhizod ambassador: open digest log failed: %v", err)
 		return
 	}
 	defer f.Close()
@@ -501,13 +501,13 @@ func (a *Ambassador) sendNtfy(d IncidentDigest) {
 	}
 
 	prio := 3
-	tags := []string{"celld", "white_check_mark"}
+	tags := []string{"rhizod", "white_check_mark"}
 	if d.Severity == "critical" {
 		prio = 4
-		tags = []string{"celld", "warning"}
+		tags = []string{"rhizod", "warning"}
 	} else if d.Severity == "warning" {
 		prio = 3
-		tags = []string{"celld", "mag"}
+		tags = []string{"rhizod", "mag"}
 	}
 	payload := map[string]any{
 		"topic":    a.cfg.NtfyTopic,
@@ -536,12 +536,12 @@ func (a *Ambassador) sendNtfy(d IncidentDigest) {
 	}
 	resp, err := a.http.Do(req)
 	if err != nil {
-		log.Printf("celld ambassador: ntfy post failed: %v", err)
+		log.Printf("rhizod ambassador: ntfy post failed: %v", err)
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		log.Printf("celld ambassador: ntfy post returned %s", resp.Status)
+		log.Printf("rhizod ambassador: ntfy post returned %s", resp.Status)
 	}
 }
 
@@ -604,20 +604,20 @@ func (a *Ambassador) sampleMeshState(ctx context.Context) {
 		}
 		if hbs, err := a.nc.ListHeartbeats(); err == nil || len(hbs) > 0 {
 			now := time.Now().UTC()
-			snap.cells = make([]cellSample, 0, len(hbs))
+			snap.nodes = make([]nodeSample, 0, len(hbs))
 			for _, hb := range hbs {
 				age := now.Sub(hb.Timestamp).Seconds()
 				if age < 0 {
 					age = 0
 				}
-				snap.cells = append(snap.cells, cellSample{
-					cell:       hb.Host,
+				snap.nodes = append(snap.nodes, nodeSample{
+					node:       hb.Host,
 					hypervisor: hb.Hypervisor,
 					healthy:    hb.Healthy,
 					ageSec:     age,
 				})
 			}
-			sort.Slice(snap.cells, func(i, j int) bool { return snap.cells[i].cell < snap.cells[j].cell })
+			sort.Slice(snap.nodes, func(i, j int) bool { return snap.nodes[i].node < snap.nodes[j].node })
 		}
 		if inhs, err := a.nc.ListInhibits(); err == nil {
 			snap.activeInhibits = len(inhs)
@@ -681,28 +681,28 @@ func (a *Ambassador) flushMetrics() error {
 	}
 	a.mu.Lock()
 	var b strings.Builder
-	b.WriteString("# HELP celld_ambassador_up Always 1 when celld ambassador is running.\n")
-	b.WriteString("# TYPE celld_ambassador_up gauge\n")
-	b.WriteString("celld_ambassador_up 1\n")
-	b.WriteString("# HELP celld_ambassador_nats_connected 1 when connected to NATS over mTLS.\n")
-	b.WriteString("# TYPE celld_ambassador_nats_connected gauge\n")
-	fmt.Fprintf(&b, "celld_ambassador_nats_connected %d\n", connected)
-	b.WriteString("# HELP celld_ambassador_active_incidents Number of open coalescing incident threads.\n")
-	b.WriteString("# TYPE celld_ambassador_active_incidents gauge\n")
-	fmt.Fprintf(&b, "celld_ambassador_active_incidents %d\n", len(a.threads))
-	b.WriteString("# HELP celld_ambassador_events_coalesced_total Deduplicated mesh events ingested.\n")
-	b.WriteString("# TYPE celld_ambassador_events_coalesced_total counter\n")
-	fmt.Fprintf(&b, "celld_ambassador_events_coalesced_total %d\n", a.eventsCoalesced)
+	b.WriteString("# HELP rhizod_ambassador_up Always 1 when rhizod ambassador is running.\n")
+	b.WriteString("# TYPE rhizod_ambassador_up gauge\n")
+	b.WriteString("rhizod_ambassador_up 1\n")
+	b.WriteString("# HELP rhizod_ambassador_nats_connected 1 when connected to NATS over mTLS.\n")
+	b.WriteString("# TYPE rhizod_ambassador_nats_connected gauge\n")
+	fmt.Fprintf(&b, "rhizod_ambassador_nats_connected %d\n", connected)
+	b.WriteString("# HELP rhizod_ambassador_active_incidents Number of open coalescing incident threads.\n")
+	b.WriteString("# TYPE rhizod_ambassador_active_incidents gauge\n")
+	fmt.Fprintf(&b, "rhizod_ambassador_active_incidents %d\n", len(a.threads))
+	b.WriteString("# HELP rhizod_ambassador_events_coalesced_total Deduplicated mesh events ingested.\n")
+	b.WriteString("# TYPE rhizod_ambassador_events_coalesced_total counter\n")
+	fmt.Fprintf(&b, "rhizod_ambassador_events_coalesced_total %d\n", a.eventsCoalesced)
 	if len(a.digestsTotal) > 0 {
 		keys := make([]string, 0, len(a.digestsTotal))
 		for k := range a.digestsTotal {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		b.WriteString("# HELP celld_ambassador_digests_total Incident digests emitted by outcome.\n")
-		b.WriteString("# TYPE celld_ambassador_digests_total counter\n")
+		b.WriteString("# HELP rhizod_ambassador_digests_total Incident digests emitted by outcome.\n")
+		b.WriteString("# TYPE rhizod_ambassador_digests_total counter\n")
 		for _, k := range keys {
-			fmt.Fprintf(&b, "celld_ambassador_digests_total{outcome=%q} %d\n", k, a.digestsTotal[k])
+			fmt.Fprintf(&b, "rhizod_ambassador_digests_total{outcome=%q} %d\n", k, a.digestsTotal[k])
 		}
 	}
 
@@ -714,40 +714,40 @@ func (a *Ambassador) flushMetrics() error {
 	if a.mesh.globalPaused {
 		paused = 1
 	}
-	b.WriteString("# HELP celld_mesh_quorum_ok 1 when JetStream Raft quorum has a leader and majority.\n")
-	b.WriteString("# TYPE celld_mesh_quorum_ok gauge\n")
-	fmt.Fprintf(&b, "celld_mesh_quorum_ok %d\n", quorumOK)
-	b.WriteString("# HELP celld_mesh_replicas_configured Configured JetStream replica count.\n")
-	b.WriteString("# TYPE celld_mesh_replicas_configured gauge\n")
-	fmt.Fprintf(&b, "celld_mesh_replicas_configured %d\n", a.mesh.replicasConfigured)
-	b.WriteString("# HELP celld_mesh_replicas_online Currently online JetStream Raft replicas.\n")
-	b.WriteString("# TYPE celld_mesh_replicas_online gauge\n")
-	fmt.Fprintf(&b, "celld_mesh_replicas_online %d\n", a.mesh.replicasOnline)
+	b.WriteString("# HELP rhizod_mesh_quorum_ok 1 when JetStream Raft quorum has a leader and majority.\n")
+	b.WriteString("# TYPE rhizod_mesh_quorum_ok gauge\n")
+	fmt.Fprintf(&b, "rhizod_mesh_quorum_ok %d\n", quorumOK)
+	b.WriteString("# HELP rhizod_mesh_replicas_configured Configured JetStream replica count.\n")
+	b.WriteString("# TYPE rhizod_mesh_replicas_configured gauge\n")
+	fmt.Fprintf(&b, "rhizod_mesh_replicas_configured %d\n", a.mesh.replicasConfigured)
+	b.WriteString("# HELP rhizod_mesh_replicas_online Currently online JetStream Raft replicas.\n")
+	b.WriteString("# TYPE rhizod_mesh_replicas_online gauge\n")
+	fmt.Fprintf(&b, "rhizod_mesh_replicas_online %d\n", a.mesh.replicasOnline)
 	if a.mesh.leader != "" {
-		b.WriteString("# HELP celld_mesh_quorum_leader Current JetStream Raft leader label.\n")
-		b.WriteString("# TYPE celld_mesh_quorum_leader gauge\n")
-		fmt.Fprintf(&b, "celld_mesh_quorum_leader{leader=%q} 1\n", a.mesh.leader)
+		b.WriteString("# HELP rhizod_mesh_quorum_leader Current JetStream Raft leader label.\n")
+		b.WriteString("# TYPE rhizod_mesh_quorum_leader gauge\n")
+		fmt.Fprintf(&b, "rhizod_mesh_quorum_leader{leader=%q} 1\n", a.mesh.leader)
 	}
-	b.WriteString("# HELP celld_mesh_paused 1 when global mesh kill-switch is active.\n")
-	b.WriteString("# TYPE celld_mesh_paused gauge\n")
-	fmt.Fprintf(&b, "celld_mesh_paused %d\n", paused)
-	b.WriteString("# HELP celld_mesh_active_inhibits Number of active lateral inhibition beacons.\n")
-	b.WriteString("# TYPE celld_mesh_active_inhibits gauge\n")
-	fmt.Fprintf(&b, "celld_mesh_active_inhibits %d\n", a.mesh.activeInhibits)
-	if len(a.mesh.cells) > 0 {
-		b.WriteString("# HELP celld_mesh_cell_healthy 1 when cell latest heartbeat reports healthy.\n")
-		b.WriteString("# TYPE celld_mesh_cell_healthy gauge\n")
-		for _, c := range a.mesh.cells {
+	b.WriteString("# HELP rhizod_mesh_paused 1 when global mesh kill-switch is active.\n")
+	b.WriteString("# TYPE rhizod_mesh_paused gauge\n")
+	fmt.Fprintf(&b, "rhizod_mesh_paused %d\n", paused)
+	b.WriteString("# HELP rhizod_mesh_active_inhibits Number of active lateral inhibition beacons.\n")
+	b.WriteString("# TYPE rhizod_mesh_active_inhibits gauge\n")
+	fmt.Fprintf(&b, "rhizod_mesh_active_inhibits %d\n", a.mesh.activeInhibits)
+	if len(a.mesh.nodes) > 0 {
+		b.WriteString("# HELP rhizod_mesh_node_healthy 1 when node latest heartbeat reports healthy.\n")
+		b.WriteString("# TYPE rhizod_mesh_node_healthy gauge\n")
+		for _, c := range a.mesh.nodes {
 			hv := 0
 			if c.healthy {
 				hv = 1
 			}
-			fmt.Fprintf(&b, "celld_mesh_cell_healthy{cell=%q,hypervisor=%q} %d\n", c.cell, c.hypervisor, hv)
+			fmt.Fprintf(&b, "rhizod_mesh_node_healthy{node=%q,hypervisor=%q} %d\n", c.node, c.hypervisor, hv)
 		}
-		b.WriteString("# HELP celld_mesh_cell_age_seconds Seconds since each cell last published a heartbeat.\n")
-		b.WriteString("# TYPE celld_mesh_cell_age_seconds gauge\n")
-		for _, c := range a.mesh.cells {
-			fmt.Fprintf(&b, "celld_mesh_cell_age_seconds{cell=%q,hypervisor=%q} %.1f\n", c.cell, c.hypervisor, c.ageSec)
+		b.WriteString("# HELP rhizod_mesh_node_age_seconds Seconds since each node last published a heartbeat.\n")
+		b.WriteString("# TYPE rhizod_mesh_node_age_seconds gauge\n")
+		for _, c := range a.mesh.nodes {
+			fmt.Fprintf(&b, "rhizod_mesh_node_age_seconds{node=%q,hypervisor=%q} %.1f\n", c.node, c.hypervisor, c.ageSec)
 		}
 	}
 	if len(a.mesh.antibodies) > 0 {
@@ -761,10 +761,10 @@ func (a *Ambassador) flushMetrics() error {
 			}
 			return keys[i].status < keys[j].status
 		})
-		b.WriteString("# HELP celld_mesh_antibodies_total Qdrant episodic antibodies grouped by outcome and durability status.\n")
-		b.WriteString("# TYPE celld_mesh_antibodies_total gauge\n")
+		b.WriteString("# HELP rhizod_mesh_antibodies_total Qdrant episodic antibodies grouped by outcome and durability status.\n")
+		b.WriteString("# TYPE rhizod_mesh_antibodies_total gauge\n")
 		for _, k := range keys {
-			fmt.Fprintf(&b, "celld_mesh_antibodies_total{outcome=%q,status=%q} %d\n", k.outcome, k.status, a.mesh.antibodies[k])
+			fmt.Fprintf(&b, "rhizod_mesh_antibodies_total{outcome=%q,status=%q} %d\n", k.outcome, k.status, a.mesh.antibodies[k])
 		}
 	}
 	a.mu.Unlock()

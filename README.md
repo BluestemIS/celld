@@ -1,12 +1,12 @@
-# celld
+# rhizod
 
 **Self-healing for a small fleet of Linux hosts, without a central controller.**
 
-Each host runs a small daemon, its *cell*. The cell watches the services of its host, restarts them within strict limits, and can install the host's updates. The hosts talk over an mTLS message bus (embedded [NATS JetStream](https://nats.io)). The bus only coordinates: who may act now, who should wait, and whether everything is paused. No machine has root on the others.
+Named after a rhizome — a root network with no central stem — each host runs a small daemon, its *node*. The node watches the services of its host, restarts them within strict limits, and can install the host's updates. The hosts talk over an mTLS message bus (embedded [NATS JetStream](https://nats.io)). The bus only coordinates: who may act now, who should wait, and whether everything is paused. No machine has root on the others.
 
-> **Status: experimental.** celld was built for one small fleet. The configuration may change between versions. Every role starts in `observe` mode and changes nothing until you say so. Read [the security model](docs/architecture.md#security-model) before you change that.
+> **Status: experimental.** rhizod was built for one small fleet. The configuration may change between versions. Every role starts in `observe` mode and changes nothing until you say so. Read [the security model](docs/architecture.md#security-model) before you change that.
 
-![A cell and an executor on each Linux host, a Warden on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator](docs/images/overview.svg)
+![A node and an executor on each Linux host, a Warden on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator](docs/images/overview.svg)
 
 ## What it does
 
@@ -19,7 +19,7 @@ Each host runs a small daemon, its *cell*. The cell watches the services of its 
 
 ## Dashboard
 
-![The console of the dashboard: brokers, health of the cells, topology, and a table with each host](docs/images/dashboard.png)
+![The console of the dashboard: brokers, health of the nodes, topology, and a table with each host](docs/images/dashboard.png)
 
 *Example data. The hosts and the incident are made up.* [More about the dashboard](docs/configuration.md#dashboard)
 
@@ -30,7 +30,7 @@ Each host runs a small daemon, its *cell*. The cell watches the services of its 
 | Linux with systemd | every role | in daily use |
 | FreeBSD | `perimeter`, the read-only sensor | in daily use on FreeBSD 15.1, amd64, as a user without privileges |
 
-The other roles compile for FreeBSD but have not been run there. The cell and the executor work through systemd, so celld does not restart services or install updates on FreeBSD.
+The other roles compile for FreeBSD but have not been run there. The node and the executor work through systemd, so rhizod does not restart services or install updates on FreeBSD.
 
 ## Try it
 
@@ -45,12 +45,12 @@ It prints the commands to look at the mesh, release it, watch it and pause it.
 
 ## Commands
 
-One program has all roles. `celld <command> -c <config>`:
+One program has all roles. `rhizod <command> -c <config>`:
 
 | Service | Runs on | What it does |
 |---|---|---|
 | `broker` | 1 or 3 hosts | The message bus. SIGHUP reloads identities and permissions |
-| `serve` | every host | The cell: watches units, decides, asks the executor |
+| `serve` | every host | The node: watches units, decides, asks the executor |
 | `execd` | every host | The executor: the only service that restarts units and writes files |
 | `ai` | hosts with AI sessions | Runs the sessions, under a user of its own |
 | `warden` | Incus hypervisors | Snapshots, rollback, app containers, updates of the hypervisor |
@@ -85,7 +85,7 @@ make test     # starts real brokers on loopback; takes several minutes
 make build    # Linux and FreeBSD, amd64
 ```
 
-Some tests need a real Incus or a real model and are skipped unless you set `CELLD_TEST_*` variables. Tests with timing can fail on a busy machine; run such a test alone before you look for a bug.
+Some tests need a real Incus or a real model and are skipped unless you set `RHIZOD_TEST_*` variables. Tests with timing can fail on a busy machine; run such a test alone before you look for a bug.
 
 ## License
 

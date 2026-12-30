@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/envelope"
-	"celld/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/journal"
 )
 
 func newApprovalHarness(t *testing.T) *harness {
@@ -18,7 +18,7 @@ func newApprovalHarness(t *testing.T) *harness {
 	return h
 }
 
-// A cell that is taken over can call the socket. It must not get content of its own into a managed file.
+// A node that is taken over can call the socket. It must not get content of its own into a managed file.
 func TestApplyFileNeedsApprovalOfTheSteward(t *testing.T) {
 	h := newApprovalHarness(t)
 	good, evil := []byte("MODE=ok\n"), []byte("MODE=evil\n")
@@ -41,8 +41,8 @@ func TestApplyFileNeedsApprovalOfTheSteward(t *testing.T) {
 	}{
 		"none":                          {nil, "approval_unsigned"},
 		"other content":                 {h.approve(t, good), "approval_content"},
-		"signed with the key of a cell": {sign("mgmt1", "node1", "node1", testRepoPath), "approval_signature"},
-		"a cell as Steward":             {sign("node1", "node1", "node1", testRepoPath), "approval_role"},
+		"signed with the key of a node": {sign("mgmt1", "node1", "node1", testRepoPath), "approval_signature"},
+		"a node as Steward":             {sign("node1", "node1", "node1", testRepoPath), "approval_role"},
 		"unknown host":                  {sign("ghost", "node1", "node1", testRepoPath), "approval_sender"},
 		"for another host":              {sign("mgmt1", "mgmt1", "node3", testRepoPath), "approval_host"},
 		"for another file":              {sign("mgmt1", "mgmt1", "node1", "hosts/node1/app.conf"), "approval_path"},

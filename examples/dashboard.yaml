@@ -1,20 +1,20 @@
-# celld dashboard -c /etc/celld/dashboard.yaml    Read-only web page. It has no login: put a proxy with one before it.
-# Every setting except `nats.control` also has an environment variable, CELLDASH_*.
+# rhizod dashboard -c /etc/rhizod/dashboard.yaml    Read-only web page. It has no login: put a proxy with one before it.
+# Every setting except `nats.control` also has an environment variable, RHIZODASH_*.
 authority: {mode: observe}
 listen_addr: 127.0.0.1:8090
 # allow_from: [192.0.2.10] # only this proxy may see more than /healthz
 nats:
   url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
-  cert_file: /etc/celld/tls/dashboard.crt
-  key_file: /etc/celld/tls/dashboard.key
-  ca_file: /etc/celld/tls/ca.crt
+  cert_file: /etc/rhizod/tls/dashboard.crt
+  key_file: /etc/rhizod/tls/dashboard.key
+  ca_file: /etc/rhizod/tls/ca.crt
   control:
-    keys_file: /etc/celld/control_keys.yaml
-    seen_file: /var/lib/celld/dashboard/control.json
-brokers: [celld-node1, celld-node2, celld-node3] # shown also while they are away
+    keys_file: /etc/rhizod/control_keys.yaml
+    seen_file: /var/lib/rhizod/dashboard/control.json
+brokers: [rhizod-node1, rhizod-node2, rhizod-node3] # shown also while they are away
 hypervisors: [hv1, hv2]
 prometheus_url: http://127.0.0.1:9090
 # qdrant_url: http://127.0.0.1:6333
-# qdrant_key_file: /etc/celld/keys/qdrant-read.key # a key that may only read is enough
+# qdrant_key_file: /etc/rhizod/keys/qdrant-read.key # a key that may only read is enough
 # opik_ui_url: https://opik.example.com
-# grafana_url: https://grafana.example.com/d/celld
+# grafana_url: https://grafana.example.com/d/rhizod

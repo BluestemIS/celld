@@ -1,24 +1,24 @@
-# celld warden -c /etc/celld/warden.yaml    One per Incus hypervisor. Runs as root.
+# rhizod warden -c /etc/rhizod/warden.yaml    One per Incus hypervisor. Runs as root.
 authority: {mode: observe}
 host: hv1
 nats:
   url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
-  cert_file: /etc/celld/tls/warden.crt
-  key_file: /etc/celld/tls/warden.key
-  ca_file: /etc/celld/tls/ca.crt
+  cert_file: /etc/rhizod/tls/warden.crt
+  key_file: /etc/rhizod/tls/warden.key
+  ca_file: /etc/rhizod/tls/ca.crt
   control:
-    keys_file: /etc/celld/control_keys.yaml
-    seen_file: /var/lib/celld/control.json
-key_file: /etc/celld/keys/ed25519.key
-trusted_keys_file: /etc/celld/trusted_keys.yaml
-seen_file: /var/lib/celld/seen-warden.log
-budget_file: /var/lib/celld/budgets.json
-metrics_file: /var/lib/celld/celld_warden.prom
+    keys_file: /etc/rhizod/control_keys.yaml
+    seen_file: /var/lib/rhizod/control.json
+key_file: /etc/rhizod/keys/ed25519.key
+trusted_keys_file: /etc/rhizod/trusted_keys.yaml
+seen_file: /var/lib/rhizod/seen-warden.log
+budget_file: /var/lib/rhizod/budgets.json
+metrics_file: /var/lib/rhizod/rhizod_warden.prom
 # backup_unit: guest-backup.service # no snapshot, rollback or restart while this unit runs
 replica_prefix: backup- # stopped copies of guests of another hypervisor
 rollback_allowlist: [] # guests that may lose what they wrote since the snapshot. No databases
 # recovery_probes: # optional HTTP(S) URL per guest checked from the hypervisor before closing a recovery
 #   proxy: http://proxy.example.com/
 snapshot_keep_days: 3
-oci_apps: # app containers without a cell of their own
+oci_apps: # app containers without a node of their own
   - {name: wiki, probe_url: "http://wiki.example.com:3000/", observe_only: true}

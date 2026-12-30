@@ -17,11 +17,11 @@ import (
 	"syscall"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/memory"
-	"celld/internal/opik"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/memory"
+	"github.com/BluestemIS/rhizod/internal/opik"
+	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 // Config configures the T2 escalation runner.
@@ -29,12 +29,12 @@ type Config struct {
 	Gate              *authority.Gate `yaml:"-"`
 	Budget            *budget.Ledger  `yaml:"-"` // counts the sessions; without it none starts
 	Enabled           bool            `yaml:"enabled"`
-	Harness           string          `yaml:"harness"` // what runs a session: "celld" for the one in this program, or "pi" (default)
+	Harness           string          `yaml:"harness"` // what runs a session: "rhizod" for the one in this program, or "pi" (default)
 	PiBin             string          `yaml:"pi_bin"`
 	Socket            string          `yaml:"socket"` // of the service that runs the sessions. Empty: in this process
 	AgentHome         string          `yaml:"agent_home"`
 	StagingDir        string          `yaml:"staging_dir"`              // for the copies of each session, default <agent_home>/work
-	CelldBin          string          `yaml:"-"`                        // for the guard, default this program
+	RhizodBin          string          `yaml:"-"`                        // for the guard, default this program
 	LocalBaseURL      string          `yaml:"local_base_url"`           // e.g. http://127.0.0.1:8080/v1
 	LocalModel        string          `yaml:"local_model"`              // "auto" or explicit id
 	FallbackProvider  string          `yaml:"fallback_provider"`        // e.g. openrouter
@@ -56,7 +56,7 @@ type Incident struct {
 	Detail     string
 	Evidence   []File // what the session may read
 	Files      []File // managed files that it may suggest changes of
-	Notes      string // what the cell remembers of earlier incidents
+	Notes      string // what the node remembers of earlier incidents
 }
 
 // StageResult captures the result of a single Pi run (local or cloud fallback).
@@ -271,7 +271,7 @@ func (r *Runner) Investigate(ctx context.Context, inc Incident) (Result, error) 
 		if m, err := DiscoverLocalModel(ctx, r.cfg.LocalBaseURL, r.cfg.LocalModel); err == nil {
 			localModel = m
 		} else {
-			log.Printf("celld brain: local model unreachable (%v); falling back to %s/%s",
+			log.Printf("rhizod brain: local model unreachable (%v); falling back to %s/%s",
 				err, r.cfg.FallbackProvider, r.cfg.FallbackModel)
 		}
 	}
@@ -317,7 +317,7 @@ func (r *Runner) runStage(ctx context.Context, inc Incident, provider, model, ha
 	if r.cfg.AgentHome == "" {
 		return failed(errors.New("brain: agent_home is not set"))
 	}
-	if r.cfg.Harness != "pi" && r.cfg.Harness != "celld" {
+	if r.cfg.Harness != "pi" && r.cfg.Harness != "rhizod" {
 		return failed(fmt.Errorf("brain: unknown harness %q", r.cfg.Harness))
 	}
 	// Each stage starts with fresh copies. What the first model has edited is not verified.
@@ -341,7 +341,7 @@ func (r *Runner) runStage(ctx context.Context, inc Incident, provider, model, ha
 	}
 	defer px.Close()
 	command := r.piCommand
-	if r.cfg.Harness == "celld" {
+	if r.cfg.Harness == "rhizod" {
 		command = r.ownCommand
 	}
 	cmd, err := command(stageCtx, launch{provider, model, prompt, st.dir, len(inc.Files) > 0, useOpenRouter && strings.Contains(upstream, "openrouter.ai"), px})
@@ -531,7 +531,7 @@ type ndjsonSummary struct {
 	blocked   int
 }
 
-// parseNDJSON handles the event stream of Pi's `--mode json`, which celld session writes too (robust across minor version schema variations).
+// parseNDJSON handles the event stream of Pi's `--mode json`, which rhizod session writes too (robust across minor version schema variations).
 func parseNDJSON(data []byte, oc *opik.Client, red *redact.Scrubber, ctx context.Context, traceID, harness, provider, model string, start time.Time) ndjsonSummary {
 	var out ndjsonSummary
 	sc := bufio.NewScanner(bytes.NewReader(data))
@@ -567,13 +567,13 @@ func parseNDJSON(data []byte, oc *opik.Client, red *redact.Scrubber, ctx context
 			toolName, _ := ev["toolName"].(string)
 			isErr, _ := ev["isError"].(bool)
 			resText := extractContentText(ev["result"])
-			if strings.Contains(resText, "celld guard:") || strings.Contains(resText, "Blocked by") {
+			if strings.Contains(resText, "rhizod guard:") || strings.Contains(resText, "Blocked by") {
 				out.blocked++
 			}
 			if oc != nil {
 				now := time.Now().UTC()
 				spanType := "tool"
-				if strings.Contains(resText, "celld guard:") {
+				if strings.Contains(resText, "rhizod guard:") {
 					spanType = "guardrail"
 				}
 				oc.CreateSpan(ctx, opik.Span{

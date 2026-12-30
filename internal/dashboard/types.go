@@ -3,12 +3,12 @@ package dashboard
 import (
 	"time"
 
-	"celld/internal/gitops"
-	"celld/internal/memory"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/gitops"
+	"github.com/BluestemIS/rhizod/internal/memory"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
-// BuildInfo identifies the running celldash binary.
+// BuildInfo identifies the running rhizodash binary.
 type BuildInfo struct {
 	Version string `json:"version"`
 	Commit  string `json:"commit,omitempty"`
@@ -45,8 +45,8 @@ type QuorumStatus struct {
 	Replicas           []ReplicaStatus `json:"replicas,omitempty"`
 }
 
-// CellView represents the live merged state of a registered mesh identity.
-type CellView struct {
+// NodeView represents the live merged state of a registered mesh identity.
+type NodeView struct {
 	Host           string            `json:"host"`
 	Hypervisor     string            `json:"hypervisor,omitempty"`
 	Healthy        bool              `json:"healthy"`
@@ -67,14 +67,14 @@ type CellView struct {
 	LastEventLabel string            `json:"last_event_label,omitempty"`
 }
 
-// AppStatus tracks a container app health probe reported by Prometheus celld_app_healthy.
+// AppStatus tracks a container app health probe reported by Prometheus rhizod_app_healthy.
 type AppStatus struct {
 	Host    string `json:"host"`
 	App     string `json:"app"`
 	Healthy bool   `json:"healthy"`
 }
 
-// UnitStatus tracks a systemd unit / HTTP probe reported by Prometheus celld_unit_healthy.
+// UnitStatus tracks a systemd unit / HTTP probe reported by Prometheus rhizod_unit_healthy.
 type UnitStatus struct {
 	Host    string `json:"host"`
 	Unit    string `json:"unit"`
@@ -170,7 +170,7 @@ type SparkPoint struct {
 type Sparklines struct {
 	EventRate60m    []SparkPoint `json:"event_rate_60m"`
 	PFStates60m     []SparkPoint `json:"pf_states_60m"`
-	HealthyCells60m []SparkPoint `json:"healthy_cells_60m"`
+	HealthyNodes60m []SparkPoint `json:"healthy_nodes_60m"`
 }
 
 // StreamEvent is a normalized structured mesh event for the live tail and incident timelines.
@@ -260,7 +260,7 @@ type Snapshot struct {
 	PauseUpdatedBy string             `json:"pause_updated_by,omitempty"`
 	PausedHosts    []PauseHostView    `json:"paused_hosts,omitempty"`
 	Quorum         QuorumStatus       `json:"quorum"`
-	Cells          []CellView         `json:"cells"`
+	Nodes          []NodeView         `json:"nodes"`
 	Inhibits       []protocol.Inhibit `json:"inhibits"`
 	Leases         []LeaseView        `json:"leases"`
 	Units          []UnitStatus       `json:"units"`
@@ -276,8 +276,8 @@ type Snapshot struct {
 
 // SnapshotCounts summarizes top-level KPI counters.
 type SnapshotCounts struct {
-	HealthyCells          int `json:"healthy_cells"`
-	TotalCells            int `json:"total_cells"`
+	HealthyNodes          int `json:"healthy_nodes"`
+	TotalNodes            int `json:"total_nodes"`
 	SafeIslandNodes       int `json:"safe_island_nodes"`
 	ActiveInhibits        int `json:"active_inhibits"`
 	ArmedRollbacks        int `json:"armed_rollbacks"`
@@ -299,5 +299,5 @@ type HealthResponse struct {
 	NATSConnected bool   `json:"nats_connected"`
 	QuorumOK      bool   `json:"quorum_ok"`
 	Posture       string `json:"posture"`
-	Cells         int    `json:"cells"`
+	Nodes         int    `json:"nodes"`
 }

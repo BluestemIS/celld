@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// ApprovalTTL is how long after its signature an approval may be used. A cell asks for the state of its files
+// ApprovalTTL is how long after its signature an approval may be used. A node asks for the state of its files
 // every minute and gets new approvals with it.
 const ApprovalTTL = 5 * time.Minute
 
@@ -40,9 +40,9 @@ type PeerApproval struct {
 func (p PeerApproval) signed() []byte {
 	fields := []string{strconv.Itoa(p.V), p.Host, p.RepoPath, p.SHA256, p.Commit, p.From, strconv.FormatInt(p.Issued, 10)}
 	if p.Undoes != "" {
-		return Canonical("celld/file-peer-undo", append(fields, p.Undoes)...)
+		return Canonical("rhizod/file-peer-undo", append(fields, p.Undoes)...)
 	}
-	return Canonical("celld/file-peer-approval", fields...)
+	return Canonical("rhizod/file-peer-approval", fields...)
 }
 
 // Older tells whether p comes before an approval that was issued at iat, and undo if that one took a change back. The two of
@@ -129,8 +129,8 @@ func (p *PeerApproval) Verify(keys Keys, host, repoPath string, content []byte, 
 
 // FileApproval is the word of the Steward that one file of one host has this content at this commit.
 //
-// The envelope of a state ends at the cell that receives it. An approval goes on to the executor, which does
-// not trust the cell and checks the signature itself.
+// The envelope of a state ends at the node that receives it. An approval goes on to the executor, which does
+// not trust the node and checks the signature itself.
 type FileApproval struct {
 	V        int           `json:"v"`
 	Host     string        `json:"host"`
@@ -144,7 +144,7 @@ type FileApproval struct {
 }
 
 func (a FileApproval) signed() []byte {
-	return Canonical("celld/file-approval", strconv.Itoa(a.V), a.Host, a.RepoPath, a.SHA256, a.Commit, a.From, strconv.FormatInt(a.Issued, 10))
+	return Canonical("rhizod/file-approval", strconv.Itoa(a.V), a.Host, a.RepoPath, a.SHA256, a.Commit, a.From, strconv.FormatInt(a.Issued, 10))
 }
 
 // ApproveFile signs content as the file repoPath of host at commit. Only a Steward can.

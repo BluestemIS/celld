@@ -2,23 +2,23 @@
 
 ## Idea
 
-A central controller that repairs hosts needs root on all of them, and nothing is repaired while it is down. celld turns this around, loosely after cells in an organism: **the decision and the action happen on the host itself.** The mesh only answers these questions: is anybody else working on this, is the cause somewhere else, may anybody act at all?
+A central controller that repairs hosts needs root on all of them, and nothing is repaired while it is down. rhizod turns this around, loosely after nodes along a rhizome — a root network with no central stem: **the decision and the action happen on the host itself.** The mesh only answers these questions: is anybody else working on this, is the cause somewhere else, may anybody act at all?
 
 One exception: a broken guest cannot put itself back to a snapshot, so its hypervisor does that.
 
-![A cell and an executor on each Linux host, a Warden on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator](images/overview.svg)
+![A node and an executor on each Linux host, a Warden on the hypervisor, and a mesh in the middle that only coordinates. Below it the Steward, the reviewer, the Ambassador, a read-only FreeBSD sensor and the operator](images/overview.svg)
 
 ## One incident
 
 ![What happens when a service fails: notice, look around, six checks, restart. If that does not help: suggest, check, review, apply, and take it back if it is no better](images/incident.svg)
 
-1. **Notice.** The cell looks at its units every few seconds: systemd state and, if you set one, an HTTP probe.
-2. **Look around.** It sends a symptom and checks for an *inhibition*: a note from another host that it has the same trouble at the root. If a dependency is down, the cell waits.
-3. **Tier 1, restart.** The cell asks the executor for a restart. Then it checks that the unit is well, and stays well.
+1. **Notice.** The node looks at its units every few seconds: systemd state and, if you set one, an HTTP probe.
+2. **Look around.** It sends a symptom and checks for an *inhibition*: a note from another host that it has the same trouble at the root. If a dependency is down, the node waits.
+3. **Tier 1, restart.** The node asks the executor for a restart. Then it checks that the unit is well, and stays well.
 4. **Tier 2, diagnose.** If that did not help, a language model may look at redacted copies of the evidence. It answers with a verdict (`RESTART`, `CHANGE`, `NO ACTION`, `NEEDS HUMAN`) and perhaps with a changed copy of a managed file.
 5. **Review.** A change becomes a signed proposal. The Steward checks scope and signature, that the patch applies, and that the host has the same file as the repository. A reviewer on *another hypervisor* judges it, works out the result by itself and signs that.
-6. **Apply.** The Steward commits the change to its local Git repository. The host fetches the approved file, and its executor checks the signatures before it writes. If the service does not recover, the cell has the change taken back.
-7. **Tier 3** is what no automation may touch: SSH, firewalls, credentials, celld itself. It always needs a person.
+6. **Apply.** The Steward commits the change to its local Git repository. The host fetches the approved file, and its executor checks the signatures before it writes. If the service does not recover, the node has the change taken back.
+7. **Tier 3** is what no automation may touch: SSH, firewalls, credentials, rhizod itself. It always needs a person.
 
 ## Before every change
 
@@ -49,25 +49,25 @@ A guest asks the Warden of its hypervisor for a snapshot before it changes itsel
 | No good report until the deadline | Stops the guest, restores the snapshot, starts it, and waits for its heartbeat (and any `recovery_probes` check) |
 | Paused, no majority, or a backup is running | Waits, up to `restore_grace_sec` |
 | It crashed during a rollback | Compares the real state with the recovery on disk and goes on from there |
-| Nobody can tell what is right | Freezes the recovery. `celld recovery` shows it, and a person closes it |
+| Nobody can tell what is right | Freezes the recovery. `rhizod recovery` shows it, and a person closes it |
 
 ## Updates
 
-The cell reads a [package scan](configuration.md#package-scan) and plans. With `self_care.act` it installs the updates in the window, but only if the host is well, no peer of its `group` is down or busy, and nobody has paused the mesh. Afterwards it checks units and apps again. The executor starts `celld-update.service`, a unit that you write, so no caller can choose the command.
+The node reads a [package scan](configuration.md#package-scan) and plans. With `self_care.act` it installs the updates in the window, but only if the host is well, no peer of its `group` is down or busy, and nobody has paused the mesh. Afterwards it checks units and apps again. The executor starts `rhizod-update.service`, a unit that you write, so no caller can choose the command.
 
 A hypervisor goes step by step: `plan`, `packages`, `restart`. It restarts only on its days, only if its guests come back by themselves, and only if the brokers keep their majority without it.
 
 ## Security model
 
-**Identities.** Each role on each host has its own certificate, `<role>.<host>.<domain>`, and its own NATS account. Subject permissions in one shared account would not be enough: a client can choose the reply subject and so have the *server* write where the client may not. Replies stay in the account of the caller. `celld acl` renders the accounts; do not write them by hand.
+**Identities.** Each role on each host has its own certificate, `<role>.<host>.<domain>`, and its own NATS account. Subject permissions in one shared account would not be enough: a client can choose the reply subject and so have the *server* write where the client may not. Replies stay in the account of the caller. `rhizod acl` renders the accounts; do not write them by hand.
 
 **Messages** that ask for something are signed (Ed25519) for one sender, role, type, subject and time, and are accepted once. The clocks of the hosts may differ by 10 seconds.
 
-**Privileges.** The cell, the AI service, the reviewer, the Steward and the Ambassador need no root. The executor takes typed requests over a Unix socket, checks the caller with the kernel, and runs no shell. The Warden runs as root, because the Incus socket gives that anyway.
+**Privileges.** The node, the AI service, the reviewer, the Steward and the Ambassador need no root. The executor takes typed requests over a Unix socket, checks the caller with the kernel, and runs no shell. The Warden runs as root, because the Incus socket gives that anyway.
 
 **Language models** are treated as hostile input. A session has no credentials, only a token for a local proxy that holds the key of the provider and allows chat completions with one model. It works on copies. Text is redacted before it leaves the host. You can add markers that block a message completely (`redact: {markers: [...]}` in any config). The reviewer gets its facts from its own settings and none of the words of the proposer.
 
-**What celld does not protect against**
+**What rhizod does not protect against**
 
 - Root on a host can do everything that this host may do. Root on a broker can hide messages from others.
 - Somebody with the stop key can stop the mesh. That is on purpose.

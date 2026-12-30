@@ -14,7 +14,7 @@ func TestCatalog(t *testing.T) {
 					t.Fatal(role, mode, op)
 				}
 			}
-			if g.Allow("arbitrary", "fixture") || strings.Contains(g.Metrics(), "arbitrary") || !strings.Contains(g.Metrics(), "celld_authority_denials_total") {
+			if g.Allow("arbitrary", "fixture") || strings.Contains(g.Metrics(), "arbitrary") || !strings.Contains(g.Metrics(), "rhizod_authority_denials_total") {
 				t.Fatal(g.Metrics())
 			}
 		}

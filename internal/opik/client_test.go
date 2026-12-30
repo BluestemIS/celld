@@ -39,7 +39,7 @@ func TestNewUUIDv7AndClient(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := New(Config{URL: srv.URL, Project: "celld-test"})
+	c, err := New(Config{URL: srv.URL, Project: "rhizod-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestNewUUIDv7AndClient(t *testing.T) {
 	if !ok {
 		t.Fatal("missing trace POST")
 	}
-	if tr["id"] != id1 || tr["project_name"] != "celld-test" {
+	if tr["id"] != id1 || tr["project_name"] != "rhizod-test" {
 		t.Fatalf("unexpected trace payload: %+v", tr)
 	}
 	sp, ok := seen["/v1/private/spans"]

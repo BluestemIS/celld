@@ -6,12 +6,12 @@ import (
 )
 
 func TestTopologyFromEnvironment(t *testing.T) {
-	t.Setenv("CELLDASH_BROKERS", "celld-node1, celld-node2,,")
-	t.Setenv("CELLDASH_HYPERVISORS", "hv1")
+	t.Setenv("RHIZODASH_BROKERS", "rhizod-node1, rhizod-node2,,")
+	t.Setenv("RHIZODASH_HYPERVISORS", "hv1")
 	var c Config
 	c.ApplyEnv()
 	c.ApplyDefaults()
-	if !slices.Equal(c.Brokers, []string{"celld-node1", "celld-node2"}) || !slices.Equal(c.Hypervisors, []string{"hv1"}) {
+	if !slices.Equal(c.Brokers, []string{"rhizod-node1", "rhizod-node2"}) || !slices.Equal(c.Hypervisors, []string{"hv1"}) {
 		t.Fatalf("%+v", c)
 	}
 	if c.PrometheusURL+c.QdrantURL+c.OpikUIURL+c.GrafanaURL != "" {

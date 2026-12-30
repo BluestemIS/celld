@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/envelope"
-	"celld/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/executor"
 )
 
-// Proposal is a signed, structured configuration change submitted by a host cell.
+// Proposal is a signed, structured configuration change submitted by a host node.
 type Proposal struct {
 	ProposalID     string    `json:"proposal_id"`
 	IncidentID     string    `json:"incident_id"`
@@ -48,7 +48,7 @@ type ReviewRequest struct {
 	Base       map[string]string `json:"base"`        // content of the files at that commit, by path
 }
 
-// PeerVerdict is a signed adversarial review verdict from a peer cell on a different hypervisor.
+// PeerVerdict is a signed adversarial review verdict from a peer node on a different hypervisor.
 type PeerVerdict struct {
 	ProposalID         string                           `json:"proposal_id"`
 	ProposalDigest     string                           `json:"proposal_digest"`
@@ -128,10 +128,10 @@ func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 func (p Proposal) CanonicalBytes() []byte {
 	fields := []string{p.ProposalID, p.IncidentID, p.Host, p.Hypervisor, p.BaseCommit, p.Diff, p.SymptomSummary, p.CheckOutput, stamp(p.Timestamp)}
 	if len(p.BaseSHA256) == 0 {
-		return envelope.Canonical("celld/proposal", append(fields, p.Files...)...)
+		return envelope.Canonical("rhizod/proposal", append(fields, p.Files...)...)
 	}
 	fields = append(append(fields, strconv.Itoa(len(p.Files))), p.Files...)
-	return envelope.Canonical("celld/proposal-with-base", appendMap(fields, p.BaseSHA256)...)
+	return envelope.Canonical("rhizod/proposal-with-base", appendMap(fields, p.BaseSHA256)...)
 }
 
 func appendMap(fields []string, m map[string]string) []string {
@@ -149,7 +149,7 @@ func (p Proposal) Digest() string {
 
 // CanonicalBytes returns the signing payload for the dispatch of a proposal to its reviewers.
 func (r ReviewRequest) CanonicalBytes() []byte {
-	return envelope.Canonical("celld/review", appendMap([]string{r.GateHost, r.Proposal.Digest(), r.Proposal.ProposerSig, r.BaseCommit}, r.Base)...)
+	return envelope.Canonical("rhizod/review", appendMap([]string{r.GateHost, r.Proposal.Digest(), r.Proposal.ProposerSig, r.BaseCommit}, r.Base)...)
 }
 
 // CanonicalBytes returns the signing payload for a PeerVerdict: every field but the signature.
@@ -164,7 +164,7 @@ func (v PeerVerdict) CanonicalBytes() []byte {
 			fields = append(fields, l.name+k+"="+l.m[k].SHA256+":"+l.m[k].Sig)
 		}
 	}
-	return envelope.Canonical("celld/verdict", fields...)
+	return envelope.Canonical("rhizod/verdict", fields...)
 }
 
 // MaxProposalAge is how old a proposal may be when it is judged. The Steward waits as long for a verdict.
@@ -228,7 +228,7 @@ func ContentHash(s string) string {
 // BuildUnifiedDiff generates a clean git-compatible unified diff for one repository file
 // changing from oldContent to newContent.
 func BuildUnifiedDiff(repoRelPath, oldContent, newContent string) (string, error) {
-	dir, err := os.MkdirTemp("", "celld-diff-*")
+	dir, err := os.MkdirTemp("", "rhizod-diff-*")
 	if err != nil {
 		return "", err
 	}

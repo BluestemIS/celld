@@ -39,7 +39,7 @@ type fixture struct {
 
 func setup(t testing.TB) *fixture {
 	f := &fixture{t: t, now: time.UnixMilli(1_800_000_000_000), priv: map[string]ed25519.PrivateKey{}, keys: keyring{}, path: filepath.Join(t.TempDir(), "seen.log")}
-	for host, role := range map[string]string{"node1": Cell, "node3": Cell, "hv1": Warden, "mgmt1": Steward} {
+	for host, role := range map[string]string{"node1": Node, "node3": Node, "hv1": Warden, "mgmt1": Steward} {
 		pub, priv, err := ed25519.GenerateKey(nil)
 		if err != nil {
 			t.Fatal(err)
@@ -82,7 +82,7 @@ type payload struct {
 
 const pullNode1 = "mesh.proposals.node1.pull"
 
-func (f *fixture) pull() *nats.Msg { return f.seal("node1", Cell, Pull, pullNode1, payload{1}) }
+func (f *fixture) pull() *nats.Msg { return f.seal("node1", Node, Pull, pullNode1, payload{1}) }
 
 // change edits the envelope. With a key it signs the result again, as an insider could.
 func change(m *nats.Msg, key ed25519.PrivateKey, edit func(*Envelope)) *nats.Msg {
@@ -137,11 +137,11 @@ func TestRefusals(t *testing.T) {
 		{"no signature", "signature", change(good, nil, func(e *Envelope) { e.Sig = "" })},
 		{"signed by another host", "signature", change(good, node3, func(e *Envelope) {})},
 		{"unknown host", "sender", change(good, node1, func(e *Envelope) { e.From = "mars" })},
-		{"other type", "type", f.seal("node1", Cell, Proposal, "mesh.proposals.node1.submit", payload{1})},
+		{"other type", "type", f.seal("node1", Node, Proposal, "mesh.proposals.node1.submit", payload{1})},
 		{"role the host does not have", "role", change(good, node1, func(e *Envelope) { e.Role = Steward })},
-		{"role of this type, but not for this host", "role", f.seal("mgmt1", Cell, Pull, "mesh.proposals.mgmt1.pull", payload{1})},
+		{"role of this type, but not for this host", "role", f.seal("mgmt1", Node, Pull, "mesh.proposals.mgmt1.pull", payload{1})},
 		{"role of this host, but not for this type", "role", func() *nats.Msg {
-			m := f.seal("mgmt1", Cell, Pull, "mesh.proposals.mgmt1.pull", payload{1})
+			m := f.seal("mgmt1", Node, Pull, "mesh.proposals.mgmt1.pull", payload{1})
 			return change(m, f.priv["mgmt1"], func(e *Envelope) { e.Role = Steward })
 		}()},
 		{"no role", "role", change(good, node1, func(e *Envelope) { e.Role = "" })},
@@ -170,11 +170,11 @@ func TestRefusals(t *testing.T) {
 	// None of the attempts used up the real one.
 	want(t, g, Pull, good, "")
 	want(t, g, Pull, good, "replay")
-	m := f.seal("node1", Cell, Pull, pullNode1, map[string]int{"n": 1, "surprise": 2})
+	m := f.seal("node1", Node, Pull, pullNode1, map[string]int{"n": 1, "surprise": 2})
 	want(t, g, Pull, m, "body")
 
 	text := Metrics(g, nil)
-	if !strings.Contains(text, `celld_messages_refused_total{receiver="test",reason="replay"} 1`) || strings.Count(text, "# TYPE") != 1 {
+	if !strings.Contains(text, `rhizod_messages_refused_total{receiver="test",reason="replay"} 1`) || strings.Count(text, "# TYPE") != 1 {
 		t.Fatal(text)
 	}
 	if Metrics(nil) != "" {
@@ -297,7 +297,7 @@ func TestFloodAndCompaction(t *testing.T) {
 	want(t, g, Pull, f.pull(), "flood")
 	want(t, g, Pull, f.pull(), "flood")
 	// Another host is not affected.
-	want(t, g, Pull, f.seal("node3", Cell, Pull, "mesh.proposals.node3.pull", payload{1}), "")
+	want(t, g, Pull, f.seal("node3", Node, Pull, "mesh.proposals.node3.pull", payload{1}), "")
 	f.now = f.now.Add(TTL + 2*Skew)
 	want(t, g, Pull, f.pull(), "")
 	g.lines = compactAfter
@@ -313,7 +313,7 @@ func TestFloodAndCompaction(t *testing.T) {
 
 func TestSealRefusesWhatReceiversRefuse(t *testing.T) {
 	f := setup(t)
-	s := NewSigner("node1", Cell, f.priv["node1"])
+	s := NewSigner("node1", Node, f.priv["node1"])
 	for name, c := range map[string]struct {
 		typ, subject string
 		body         any
@@ -328,7 +328,7 @@ func TestSealRefusesWhatReceiversRefuse(t *testing.T) {
 			t.Errorf("%s: sealed", name)
 		}
 	}
-	if _, err := NewSigner("node1", Cell, nil).Seal(Pull, pullNode1, 1); err == nil {
+	if _, err := NewSigner("node1", Node, nil).Seal(Pull, pullNode1, 1); err == nil {
 		t.Error("sealed without a key")
 	}
 	var none *Signer

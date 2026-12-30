@@ -1,0 +1,40 @@
+[Unit]
+Description=rhizod Steward
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/rhizod steward -c /etc/rhizod/steward.yaml
+User=rhizod-steward
+Group=rhizod-steward
+Restart=always
+RestartSec=5
+UMask=0077
+StateDirectory=rhizod/steward
+# 0711: node_exporter can follow a link to the metrics file and can list nothing.
+StateDirectoryMode=0711
+WorkingDirectory=/var/lib/rhizod/steward
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -17,14 +17,14 @@ import (
 	"github.com/nats-io/nats.go"
 	"gopkg.in/yaml.v3"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/control/controltest"
-	"celld/internal/envelope"
-	"celld/internal/executor"
-	"celld/internal/executor/exectest"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/executor/exectest"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 const dbConf = "hosts/node1/db.conf"
@@ -47,7 +47,7 @@ func coSign(t *testing.T, v *PeerVerdict, key ed25519.PrivateKey, req ReviewRequ
 	v.PeerSig = SignCanonical(key, v.CanonicalBytes())
 }
 
-// flow is a Steward on mgmt1, a reviewer on node3 and the cell of node1 with an executor that wants a co-signature.
+// flow is a Steward on mgmt1, a reviewer on node3 and the node of node1 with an executor that wants a co-signature.
 type flow struct {
 	dir, repo, local, trustFile string
 	keys                        map[string]ed25519.PrivateKey
@@ -69,7 +69,7 @@ func newFlow(t *testing.T, sc StewardConfig, rc ReviewConfig) *flow {
 	url, ca, certs, stop := setupMTLSBroker(t, []string{"broker", "mgmt1", "node1", "node3"})
 	t.Cleanup(stop)
 	var hosts []TrustedHost
-	for _, h := range []TrustedHost{{Host: "node1", Hypervisor: "hv1", Roles: []string{envelope.Cell}}, {Host: "node3", Hypervisor: "hv2", Roles: []string{envelope.Reviewer}},
+	for _, h := range []TrustedHost{{Host: "node1", Hypervisor: "hv1", Roles: []string{envelope.Node}}, {Host: "node3", Hypervisor: "hv2", Roles: []string{envelope.Reviewer}},
 		{Host: "mgmt1", Hypervisor: "hv2", Roles: []string{envelope.Steward}}} {
 		var err error
 		f.files[h.Host] = filepath.Join(f.dir, h.Host+".key")
@@ -126,7 +126,7 @@ func newFlow(t *testing.T, sc StewardConfig, rc ReviewConfig) *flow {
 		t.Fatal(err)
 	}
 	f.conv = NewConverger("node1", PullConfig{Enabled: true, IntervalSec: 3600, GateHost: "mgmt1", ManagedFiles: []ManagedFile{{RepoPath: dbConf, LocalPath: f.local}}},
-		f.nc["serve"], envelope.NewSigner("node1", envelope.Cell, f.keys["node1"]), guard,
+		f.nc["serve"], envelope.NewSigner("node1", envelope.Node, f.keys["node1"]), guard,
 		exectest.Start(t, executor.Config{Host: "node1", Hypervisor: "hv1", BudgetFile: filepath.Join(f.dir, "budgets.json"), CooldownSec: 1, MaxPerHour: 99, RequirePeerApproval: true,
 			AllowFiles: []executor.FilePolicy{{LocalPath: f.local, RepoPath: dbConf, RestartUnit: "db.service"}}}, f.nc["execd"], &fakeSys{}, f.trust))
 	results, err := envelope.NewGuard("results", "", f.trust)
@@ -183,7 +183,7 @@ func (f *flow) signed(p Proposal) Proposal {
 
 func (f *flow) send(t *testing.T, typ string, v any) {
 	t.Helper()
-	if err := envelope.NewSigner("node1", envelope.Cell, f.keys["node1"]).Publish(f.nc["serve"].Conn(), typ, SubmitSubject("node1"), v); err != nil {
+	if err := envelope.NewSigner("node1", envelope.Node, f.keys["node1"]).Publish(f.nc["serve"].Conn(), typ, SubmitSubject("node1"), v); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -332,7 +332,7 @@ func TestReviewerSignsOnlyWhatItReviewed(t *testing.T) {
 		}, "does not fit"},
 		"no base":                {func(r *ReviewRequest) { r.Base = nil }, "belong together"},
 		"a file more":            {func(r *ReviewRequest) { r.Base["hosts/node1/x"] = "x" }, "belong together"},
-		"no hash of the cell":    {func(r *ReviewRequest) { r.Proposal.BaseSHA256 = nil }, "belong together"},
+		"no hash of the node":    {func(r *ReviewRequest) { r.Proposal.BaseSHA256 = nil }, "belong together"},
 		"no base commit":         {func(r *ReviewRequest) { r.BaseCommit = "" }, "no base commit"},
 		"a file not in the list": {func(r *ReviewRequest) { r.Proposal.Files = []string{"hosts/node1/other"} }, "undeclared"},
 		"another host": {func(r *ReviewRequest) {
@@ -354,7 +354,7 @@ func TestReviewerSignsOnlyWhatItReviewed(t *testing.T) {
 	if n := f.asked.Load(); n != asked {
 		t.Errorf("the model was asked %d times about them", n-asked)
 	}
-	// The hypervisor is the one from the trust file, not the one that the cell says.
+	// The hypervisor is the one from the trust file, not the one that the node says.
 	other := req
 	other.Proposal.Hypervisor = "hv9"
 	other.Proposal = f.signed(other.Proposal)
@@ -529,7 +529,7 @@ func TestApplyIsExact(t *testing.T) {
 	}
 }
 
-// What a taken-over cell can cost has an end: in the Steward, in the queue of the reviewer, and with OpenRouter.
+// What a taken-over node can cost has an end: in the Steward, in the queue of the reviewer, and with OpenRouter.
 func TestReviewLimits(t *testing.T) {
 	f := newFlow(t, StewardConfig{MaxPerHour: 3}, ReviewConfig{MaxWaiting: 1, MaxCloudPerDay: 2})
 	const old = "BROKEN_FLAG=1\n"

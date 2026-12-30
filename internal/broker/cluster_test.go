@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/broker"
-	"celld/internal/control/controltest"
-	"celld/internal/lease"
-	"celld/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/nervous"
 )
 
 func freePort(t *testing.T) int {
@@ -101,9 +101,9 @@ func TestThreeNodeQuorumFailover(t *testing.T) {
 		clientPort  int
 		clusterPort int
 	}{
-		{"celld-node1", "node1.mesh.example", freePort(t), freePort(t)},
-		{"celld-node3", "node3.mesh.example", freePort(t), freePort(t)},
-		{"celld-node2", "node2.mesh.example", freePort(t), freePort(t)},
+		{"rhizod-node1", "node1.mesh.example", freePort(t), freePort(t)},
+		{"rhizod-node3", "node3.mesh.example", freePort(t), freePort(t)},
+		{"rhizod-node2", "node2.mesh.example", freePort(t), freePort(t)},
 	}
 
 	var routes, seedURLs []string
@@ -121,7 +121,7 @@ server_name: %q
 listen: "127.0.0.1:%d"
 jetstream {
   store_dir: %q
-  domain: "celld"
+  domain: "rhizod"
 }
 tls {
   cert_file: %q
@@ -130,7 +130,7 @@ tls {
   verify_and_map: true
 }
 cluster {
-  name: "celld-mesh"
+  name: "rhizod-mesh"
   listen: "127.0.0.1:%d"
   tls {
     cert_file: %q

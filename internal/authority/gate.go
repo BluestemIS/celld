@@ -123,17 +123,17 @@ func (g *Gate) Metrics() string {
 		if mode == g.Mode() {
 			v = 1
 		}
-		lines = append(lines, fmt.Sprintf("celld_authority_mode{role=%q,mode=%q} %d\n", g.role, mode, v))
+		lines = append(lines, fmt.Sprintf("rhizod_authority_mode{role=%q,mode=%q} %d\n", g.role, mode, v))
 	}
 	totals := map[[2]string]uint64{}
 	for k, n := range g.counts {
 		totals[[2]string{k.op, k.result}] += n
 		if k.result == "denied" {
-			lines = append(lines, fmt.Sprintf("celld_authority_denials_total{role=%q,operation=%q,reason=%q} %d\n", g.role, k.op, k.reason, n))
+			lines = append(lines, fmt.Sprintf("rhizod_authority_denials_total{role=%q,operation=%q,reason=%q} %d\n", g.role, k.op, k.reason, n))
 		}
 	}
 	for k, n := range totals {
-		lines = append(lines, fmt.Sprintf("celld_authority_decisions_total{role=%q,operation=%q,result=%q} %d\n", g.role, k[0], k[1], n))
+		lines = append(lines, fmt.Sprintf("rhizod_authority_decisions_total{role=%q,operation=%q,result=%q} %d\n", g.role, k[0], k[1], n))
 	}
 	sort.Strings(lines)
 	return strings.Join(lines, "")

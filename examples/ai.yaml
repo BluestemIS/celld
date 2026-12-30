@@ -1,15 +1,15 @@
-# celld ai -c /etc/celld/ai.yaml    Runs the AI sessions of the cell on this host, under a user of its own, which has the
+# rhizod ai -c /etc/rhizod/ai.yaml    Runs the AI sessions of the node on this host, under a user of its own, which has the
 # key of the model provider (OPENROUTER_API_KEY in the environment) and no access to the host.
 authority: {mode: observe}
 host: node1
-allowed_uids: [990] # the user of the cell: id -u celld
-budget_file: /var/lib/celld/ai/budgets.json
-metrics_file: /var/lib/celld/ai/celld_ai.prom
+allowed_uids: [990] # the user of the node: id -u rhizod
+budget_file: /var/lib/rhizod/ai/budgets.json
+metrics_file: /var/lib/rhizod/ai/rhizod_ai.prom
 brain:
   enabled: true
-  harness: celld # or pi
-  socket: /run/celld-ai/session.sock
-  agent_home: /var/lib/celld/ai
+  harness: rhizod # or pi
+  socket: /run/rhizod-ai/session.sock
+  agent_home: /var/lib/rhizod/ai
   local_base_url: http://127.0.0.1:8080/v1 # any OpenAI-compatible server. Asked first
   local_model: auto
   fallback_provider: openrouter

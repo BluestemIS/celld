@@ -100,12 +100,12 @@ func TestDamagedFileStopsChanges(t *testing.T) {
 	for _, bad := range []string{"x\n", "{}\n", `{"seq":1}` + "\n" + `{"seq":1}` + "\n"} {
 		j := fresh(t)
 		must(t, os.WriteFile(j.path, []byte(bad), 0o600))
-		if j.Ready() == nil || j.Add(start("a")) == nil || !strings.Contains(j.Metrics("execd"), `celld_journal_usable{role="execd"} 0`) {
+		if j.Ready() == nil || j.Add(start("a")) == nil || !strings.Contains(j.Metrics("execd"), `rhizod_journal_usable{role="execd"} 0`) {
 			t.Fatalf("%q was accepted", bad)
 		}
 		must(t, os.Remove(j.path))
 		must(t, j.Add(start("a")))
-		if !strings.Contains(j.Metrics("execd"), `celld_journal_usable{role="execd"} 1`) {
+		if !strings.Contains(j.Metrics("execd"), `rhizod_journal_usable{role="execd"} 1`) {
 			t.Fatal("not usable again")
 		}
 	}
@@ -122,7 +122,7 @@ func TestFullDisk(t *testing.T) {
 		_, _ = f.Write(data[:len(data)/2])
 		return syscall.ENOSPC
 	}
-	if err := j.Add(start("b")); !errors.Is(err, syscall.ENOSPC) || !strings.Contains(j.Metrics("execd"), `celld_journal_usable{role="execd"} 0`) {
+	if err := j.Add(start("b")); !errors.Is(err, syscall.ENOSPC) || !strings.Contains(j.Metrics("execd"), `rhizod_journal_usable{role="execd"} 0`) {
 		t.Fatal(err)
 	}
 	j.write = real
@@ -141,7 +141,7 @@ func TestBacklog(t *testing.T) {
 		t.Fatal("a start was accepted although nothing was sent for hours")
 	}
 	must(t, j.Add(Record{ID: "old", Result: OK})) // an end always
-	if !strings.Contains(j.Metrics("execd"), `celld_journal_unsent{role="execd"} 2`) || !strings.Contains(j.Metrics("execd"), `celld_journal_usable{role="execd"} 1`) {
+	if !strings.Contains(j.Metrics("execd"), `rhizod_journal_unsent{role="execd"} 2`) || !strings.Contains(j.Metrics("execd"), `rhizod_journal_usable{role="execd"} 1`) {
 		t.Fatal(j.Metrics("execd"))
 	}
 	sent(t, j)

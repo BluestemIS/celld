@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/journal"
-	"celld/internal/lease"
-	"celld/internal/protocol"
-	"celld/internal/selfcare"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
 
 type groupMesh struct {
@@ -95,7 +95,7 @@ func (r *restartTest) ask(ctx context.Context, change func(*Request)) Response {
 	return r.Handle(ctx, PeerCred{UID: 1}, req)
 }
 
-// The cell can ask for a restart whenever it likes. The executor finds out for itself whether there is a reason, and
+// The node can ask for a restart whenever it likes. The executor finds out for itself whether there is a reason, and
 // whether the others can do without this host.
 func TestRestartHostRefuses(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -214,7 +214,7 @@ func TestRestartHostKeepsTheOthersUp(t *testing.T) {
 	if !strings.Contains(text, "the host has restarted") {
 		t.Errorf("the journal does not say how it ended:\n%s", text)
 	}
-	if m := r.Metrics(); !strings.Contains(m, `celld_actions_broken_off{role="execd"} 0`) || !strings.Contains(m, `celld_actions_open{role="execd"} 0`) {
+	if m := r.Metrics(); !strings.Contains(m, `rhizod_actions_broken_off{role="execd"} 0`) || !strings.Contains(m, `rhizod_actions_open{role="execd"} 0`) {
 		t.Errorf("a good restart counts as broken off:\n%s", m)
 	}
 	if got := r.ask(context.Background(), nil); got.Reason != "scan" {

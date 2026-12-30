@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/sensor"
+	"github.com/BluestemIS/rhizod/internal/sensor"
 )
 
 // Guest is an instance of this hypervisor.

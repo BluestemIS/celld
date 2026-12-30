@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 )
@@ -74,14 +74,14 @@ func StartWithReplicas(configPath string, replicas int) (*Server, error) {
 			var lastErr error
 			for {
 				if err := bootstrapJetStream(ns, opts, replicas); err == nil {
-					log.Printf("celld broker jetstream quorum ready (name=%s replicas=%d)", ns.Name(), replicas)
+					log.Printf("rhizod broker jetstream quorum ready (name=%s replicas=%d)", ns.Name(), replicas)
 					readyCh <- nil
 					return
 				} else {
 					lastErr = err
 				}
 				if time.Now().After(deadline) {
-					log.Printf("celld broker jetstream bootstrap timed out: %v", lastErr)
+					log.Printf("rhizod broker jetstream bootstrap timed out: %v", lastErr)
 					readyCh <- lastErr
 					return
 				}
@@ -95,7 +95,7 @@ func StartWithReplicas(configPath string, replicas int) (*Server, error) {
 		}()
 	}
 
-	log.Printf("celld broker listening on %s (name=%s jetstream=%v replicas=%d)",
+	log.Printf("rhizod broker listening on %s (name=%s jetstream=%v replicas=%d)",
 		ns.ClientURL(), ns.Name(), opts.JetStream, replicas)
 	return s, nil
 }
@@ -152,9 +152,9 @@ func RunWithReplicas(ctx context.Context, configPath string, replicas int) error
 		select {
 		case <-hup:
 			if err := s.Reload(); err != nil {
-				log.Printf("celld broker: reload failed, old configuration stays active: %v", err)
+				log.Printf("rhizod broker: reload failed, old configuration stays active: %v", err)
 			} else {
-				log.Printf("celld broker: configuration reloaded")
+				log.Printf("rhizod broker: configuration reloaded")
 			}
 		case <-ctx.Done():
 			s.Shutdown()

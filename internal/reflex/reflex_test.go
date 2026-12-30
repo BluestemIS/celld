@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/sensor"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/sensor"
 )
 
 type unit struct {

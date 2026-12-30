@@ -14,16 +14,16 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/budget"
-	"celld/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/executor"
 )
 
-// The session runs in a service of its own (celld ai), as a user that has the key of the model provider and nothing
-// else: no certificate of the mesh, no signing key, no way to the executor. The cell sends an incident over a socket and
+// The session runs in a service of its own (rhizod ai), as a user that has the key of the model provider and nothing
+// else: no certificate of the mesh, no signing key, no way to the executor. The node sends an incident over a socket and
 // gets the suggestion back. Closing the connection ends the session.
 
 // DefaultSocket is where the service listens. The path is not in the directory of the executor, which it may not enter.
-const DefaultSocket = "/run/celld-ai/session.sock"
+const DefaultSocket = "/run/rhizod-ai/session.sock"
 
 // maxMessage is enough for the evidence and the managed files of a unit.
 const maxMessage = 4 << 20
@@ -104,7 +104,7 @@ func (s *Service) Serve(ctx context.Context, socket string) error {
 			a := answer{}
 			res, err := s.handle(ctx, conn)
 			if a.Result = res; err != nil {
-				log.Printf("celld ai: %v", err)
+				log.Printf("rhizod ai: %v", err)
 				a = answer{Error: err.Error(), Uncounted: errors.Is(err, budget.ErrUncounted)}
 			}
 			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))

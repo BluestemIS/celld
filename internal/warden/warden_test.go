@@ -21,16 +21,16 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/broker"
-	"celld/internal/control"
-	"celld/internal/control/controltest"
-	"celld/internal/envelope"
-	"celld/internal/gitops"
-	"celld/internal/nervous"
-	"celld/internal/opik"
-	"celld/internal/protocol"
-	"celld/internal/warden"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/gitops"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/opik"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/warden"
 	"github.com/nats-io/nats.go"
 	"gopkg.in/yaml.v3"
 )
@@ -277,7 +277,7 @@ func setupTestEnv(t *testing.T, hosts []string) *testEnv {
 			t.Fatal(err)
 		}
 		privKeys[h] = edPath
-		role := envelope.Cell
+		role := envelope.Node
 		if strings.HasPrefix(h, "hv") {
 			role = envelope.Warden
 		}
@@ -393,7 +393,7 @@ func (e *testEnv) seal(t *testing.T, host, typ, subject string, body any) *nats.
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := envelope.NewSigner(host, envelope.Cell, key).Seal(typ, subject, body)
+	m, err := envelope.NewSigner(host, envelope.Node, key).Seal(typ, subject, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,9 +450,9 @@ func startWarden(t *testing.T, env *testEnv, nc *nervous.Client, cfg warden.Conf
 	cfg.SeenFile = filepath.Join(env.baseDir(), "seen.log")
 	cfg.BudgetFile = filepath.Join(env.baseDir(), "budgets.json")
 	if cfg.MetricsFile == "" {
-		cfg.MetricsFile = filepath.Join(env.baseDir(), "celld_warden.prom")
+		cfg.MetricsFile = filepath.Join(env.baseDir(), "rhizod_warden.prom")
 	}
-	oc, err := opik.New(opik.Config{URL: env.opikURL(), Project: "celld-test"})
+	oc, err := opik.New(opik.Config{URL: env.opikURL(), Project: "rhizod-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -586,9 +586,9 @@ func testRollbackTimeout(t *testing.T, pauseGuest bool) {
 		}
 		deadline := time.Now().Add(5 * time.Second)
 		for {
-			data, _ := os.ReadFile(filepath.Join(env.baseDir(), "celld_warden.prom"))
+			data, _ := os.ReadFile(filepath.Join(env.baseDir(), "rhizod_warden.prom"))
 			if strings.Contains(string(data), `result="skipped"} 1`) {
-				if !strings.Contains(string(data), "celld_warden_armed_rollbacks 1") {
+				if !strings.Contains(string(data), "rhizod_warden_armed_rollbacks 1") {
 					t.Fatal("pending grant lost")
 				}
 				break
@@ -653,7 +653,7 @@ func waitMetric(t *testing.T, env *testEnv, want string) {
 	t.Helper()
 	var data []byte
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		data, _ = os.ReadFile(filepath.Join(env.baseDir(), "celld_warden.prom"))
+		data, _ = os.ReadFile(filepath.Join(env.baseDir(), "rhizod_warden.prom"))
 		if strings.Contains(string(data), want) {
 			return
 		}
@@ -686,7 +686,7 @@ func TestReplayedRequestDoesNothing(t *testing.T) {
 	// The warden restarts and must still know the message.
 	stop()
 	time.Sleep(200 * time.Millisecond)
-	_ = os.Remove(filepath.Join(env.baseDir(), "celld_warden.prom"))
+	_ = os.Remove(filepath.Join(env.baseDir(), "rhizod_warden.prom"))
 	startWarden(t, env, env.connect(t, "hv2"), cfg, fake)
 	publish(t, dnc, recorded)
 	waitMetric(t, env, `reason="replay"} 1`)
@@ -744,12 +744,12 @@ func TestWardenPolicyRejections(t *testing.T) {
 		RollbackAfterSec: 10, Timestamp: time.Now().UTC(),
 	}
 	node3Key, _ := gitops.LoadPrivateKey(env.privKeys["node3"])
-	forged, err := envelope.NewSigner("node1", envelope.Cell, node3Key).Seal(envelope.SnapshotRequest, warden.SnapshotRequestSubject("node1"), r3)
+	forged, err := envelope.NewSigner("node1", envelope.Node, node3Key).Seal(envelope.SnapshotRequest, warden.SnapshotRequestSubject("node1"), r3)
 	if err != nil {
 		t.Fatal(err)
 	}
 	publish(t, dnc, forged)
-	waitMetric(t, env, `celld_messages_refused_total{receiver="warden",reason="signature"} 1`)
+	waitMetric(t, env, `rhizod_messages_refused_total{receiver="warden",reason="signature"} 1`)
 
 	// 4. guest-backup.service active.
 	fake.mu.Lock()
@@ -809,7 +809,7 @@ func TestWardenOCIObserveAndHeal(t *testing.T) {
 
 	obsTrue := true
 	obsFalse := false
-	metricsPath := filepath.Join(env.baseDir(), "celld_warden.prom")
+	metricsPath := filepath.Join(env.baseDir(), "rhizod_warden.prom")
 	startWarden(t, env, wnc, warden.Config{
 		MetricsFile:     metricsPath,
 		PollIntervalSec: 60,
@@ -834,12 +834,12 @@ func TestWardenOCIObserveAndHeal(t *testing.T) {
 	}
 	ms := string(metrics)
 	for _, want := range []string{
-		`celld_warden_up 1`,
-		`celld_control_usable{role="warden"} 1`,
-		`celld_warden_zpool_healthy 1`,
-		`celld_warden_oci_running{instance="obs-app"} 0`,
-		`celld_warden_oci_running{instance="heal-app"} 0`,
-		`celld_warden_replica_running{instance="backup-node1"} 1`,
+		`rhizod_warden_up 1`,
+		`rhizod_control_usable{role="warden"} 1`,
+		`rhizod_warden_zpool_healthy 1`,
+		`rhizod_warden_oci_running{instance="obs-app"} 0`,
+		`rhizod_warden_oci_running{instance="heal-app"} 0`,
+		`rhizod_warden_replica_running{instance="backup-node1"} 1`,
 	} {
 		if !strings.Contains(ms, want) {
 			t.Fatalf("metrics missing %q:\n%s", want, ms)
@@ -866,7 +866,7 @@ drain:
 	}
 }
 
-func TestWardenPrunesOnlyCelldSnapshots(t *testing.T) {
+func TestWardenPrunesOnlyRhizodSnapshots(t *testing.T) {
 	env := setupTestEnv(t, []string{"broker", "hv2", "node1"})
 	wnc := env.connect(t, "hv2")
 	dnc := env.connect(t, "node1")
@@ -881,8 +881,8 @@ func TestWardenPrunesOnlyCelldSnapshots(t *testing.T) {
 		Snapshots: []warden.SnapshotInfo{
 			{Name: "nightly-20260101-0100", CreatedAt: old},
 			{Name: "manual-keep", CreatedAt: old},
-			{Name: "celld-old-001", CreatedAt: old},
-			{Name: "celld-recent-002", CreatedAt: recent},
+			{Name: "rhizod-old-001", CreatedAt: old},
+			{Name: "rhizod-recent-002", CreatedAt: recent},
 		},
 	}
 
@@ -907,8 +907,8 @@ func TestWardenPrunesOnlyCelldSnapshots(t *testing.T) {
 
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
-	if len(fake.deletedSnaps) != 1 || fake.deletedSnaps[0] != "node1/celld-old-001" {
-		t.Fatalf("expected ONLY node1/celld-old-001 deleted, got %v", fake.deletedSnaps)
+	if len(fake.deletedSnaps) != 1 || fake.deletedSnaps[0] != "node1/rhizod-old-001" {
+		t.Fatalf("expected ONLY node1/rhizod-old-001 deleted, got %v", fake.deletedSnaps)
 	}
 }
 

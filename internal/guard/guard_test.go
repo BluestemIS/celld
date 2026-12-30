@@ -11,7 +11,7 @@ func TestCheckCommandBlocksSecretsAndDestructive(t *testing.T) {
 	blocked := []string{
 		"cat ~/.ssh/id_ed25519",
 		"cat /etc/shadow-",
-		"cat /etc/celld/tls/key.pem",
+		"cat /etc/rhizod/tls/key.pem",
 		"cat /etc/shadow",
 		"echo $(whoami)",
 		"echo `id`",
@@ -24,7 +24,7 @@ func TestCheckCommandBlocksSecretsAndDestructive(t *testing.T) {
 		"ansible node1 -m shell -a 'dnf remove vim'",
 		"git push --force origin main",
 		"git push --no-verify origin main",
-		"ssh node1 'cat /etc/celld/tls/key.pem'",
+		"ssh node1 'cat /etc/rhizod/tls/key.pem'",
 	}
 	for _, cmd := range blocked {
 		if why := CheckCommand(cmd, repo, repo); why == "" {
@@ -37,7 +37,7 @@ func TestCheckCommandBlocksSecretsAndDestructive(t *testing.T) {
 		"systemctl status demo-db.service",
 		"curl -sf http://node1.mesh.example:18123/healthz",
 		"cat README.md",
-		"journalctl -u celld -n 30",
+		"journalctl -u rhizod -n 30",
 	}
 	for _, cmd := range allowed {
 		if why := CheckCommand(cmd, repo, repo); why != "" {
@@ -98,7 +98,7 @@ func TestEvaluateToolPayloadFailClosed(t *testing.T) {
 	if d := EvaluateToolPayload("write", map[string]any{"path": "/etc/shadow"}, labDir, repo, "agent", labDir); d.Decision != "block" {
 		t.Errorf("expected /etc/shadow to remain blocked, got %+v", d)
 	}
-	if d := EvaluateToolPayload("write", map[string]any{"path": "/etc/celld/tls/key.pem"}, labDir, repo, "agent", labDir); d.Decision != "block" {
-		t.Errorf("expected /etc/celld/tls/key.pem to remain blocked, got %+v", d)
+	if d := EvaluateToolPayload("write", map[string]any{"path": "/etc/rhizod/tls/key.pem"}, labDir, repo, "agent", labDir); d.Decision != "block" {
+		t.Errorf("expected /etc/rhizod/tls/key.pem to remain blocked, got %+v", d)
 	}
 }

@@ -1,17 +1,17 @@
-# celld ambassador -c /etc/celld/ambassador.yaml    Turns the events of an incident into one message.
+# rhizod ambassador -c /etc/rhizod/ambassador.yaml    Turns the events of an incident into one message.
 authority: {mode: observe} # enforce: also send to ntfy
 host: ambassador
 hypervisor: hv1
 nats:
   url: tls://node1.example.com:4222,tls://node2.example.com:4222,tls://node3.example.com:4222
-  cert_file: /etc/celld/tls/ambassador.crt
-  key_file: /etc/celld/tls/ambassador.key
-  ca_file: /etc/celld/tls/ca.crt
+  cert_file: /etc/rhizod/tls/ambassador.crt
+  key_file: /etc/rhizod/tls/ambassador.key
+  ca_file: /etc/rhizod/tls/ca.crt
   control:
-    keys_file: /etc/celld/control_keys.yaml
-    seen_file: /var/lib/celld/ambassador/control.json
-digest_log_file: /var/lib/celld/ambassador/digests.jsonl
-metrics_file: /var/lib/celld/ambassador/celld_ambassador.prom
+    keys_file: /etc/rhizod/control_keys.yaml
+    seen_file: /var/lib/rhizod/ambassador/control.json
+digest_log_file: /var/lib/rhizod/ambassador/digests.jsonl
+metrics_file: /var/lib/rhizod/ambassador/rhizod_ambassador.prom
 coalesce_window_sec: 15
 ntfy_url: https://ntfy.example.com
 ntfy_topic: alerts

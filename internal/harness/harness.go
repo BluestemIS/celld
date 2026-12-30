@@ -1,7 +1,7 @@
 // Package harness runs one AI session: it sends a prompt to a model, carries out the two tools that the model may use,
 // and ends with the answer of the model. It speaks the chat completions API, as llama.cpp, vLLM, Ollama and OpenRouter do.
 //
-// It is the program of a process of its own (celld session), without keys. It reaches the model through the proxy of the
+// It is the program of a process of its own (rhizod session), without keys. It reaches the model through the proxy of the
 // AI service, which holds the key, masks secrets and limits the calls. The tools are functions here: nothing is started,
 // and guard.EvaluateSession decides about each call.
 package harness
@@ -22,7 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"celld/internal/guard"
+	"github.com/BluestemIS/rhizod/internal/guard"
 )
 
 const (
@@ -367,7 +367,7 @@ func (s *session) tool(c toolCall) (string, error) {
 		return "", fmt.Errorf("the arguments are not a JSON object: %v", err)
 	}
 	if c.Function.Name == "edit" && !s.Edit {
-		return "", errors.New("celld guard: tool not allowed: edit")
+		return "", errors.New("rhizod guard: tool not allowed: edit")
 	}
 	if d := guard.EvaluateSession(c.Function.Name, in, s.Dir, s.Dir); d.Decision != "allow" {
 		return "", errors.New(d.Reason)

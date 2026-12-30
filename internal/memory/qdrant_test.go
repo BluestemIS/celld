@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/authority"
 )
 
 func TestStoreAndRecall(t *testing.T) {
@@ -24,7 +24,7 @@ func TestStoreAndRecall(t *testing.T) {
 
 	qdrantSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodPut && r.URL.Path == "/collections/celld_antibodies":
+		case r.Method == http.MethodPut && r.URL.Path == "/collections/rhizod_antibodies":
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"result":true}`))
 		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/points"):
@@ -58,7 +58,7 @@ func TestStoreAndRecall(t *testing.T) {
 		Gate:       authority.New("serve", authority.Enforce),
 		Enabled:    true,
 		QdrantURL:  qdrantSrv.URL,
-		Collection: "celld_antibodies",
+		Collection: "rhizod_antibodies",
 		EmbedURL:   embedSrv.URL,
 		EmbedModel: "nomic",
 		VectorSize: 3,

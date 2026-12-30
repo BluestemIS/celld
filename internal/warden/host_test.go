@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/executor"
-	"celld/internal/executor/exectest"
-	"celld/internal/hyper"
-	"celld/internal/lease"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
-	"celld/internal/selfcare"
-	"celld/internal/warden"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/executor/exectest"
+	"github.com/BluestemIS/rhizod/internal/hyper"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/selfcare"
+	"github.com/BluestemIS/rhizod/internal/warden"
 )
 
 // hostSys is the machine under the Warden: its facts, and what systemd was told.
@@ -70,7 +70,7 @@ type hostTest struct {
 	beats map[string]*protocol.Heartbeat
 }
 
-// newHostTest is hv2 with the guest node1 and an app without a cell. The only broker runs elsewhere. hv1 is well.
+// newHostTest is hv2 with the guest node1 and an app without a node. The only broker runs elsewhere. hv1 is well.
 func newHostTest(t *testing.T, mode string) *hostTest {
 	t.Helper()
 	if n := time.Now(); n.Hour() == 23 {
@@ -158,7 +158,7 @@ func (h *hostTest) warden() *warden.Warden {
 	cfg := h.cfg
 	cfg.Host, cfg.KeyFile, cfg.TrustedKeysFile = "hv2", h.env.privKeys["hv2"], h.env.trustFile
 	d := h.env.baseDir()
-	cfg.SeenFile, cfg.BudgetFile, cfg.MetricsFile = filepath.Join(d, "seen.log"), filepath.Join(d, "budgets.json"), filepath.Join(d, "celld_warden.prom")
+	cfg.SeenFile, cfg.BudgetFile, cfg.MetricsFile = filepath.Join(d, "seen.log"), filepath.Join(d, "budgets.json"), filepath.Join(d, "rhizod_warden.prom")
 	if cfg.OwnUpdate != nil {
 		o := *cfg.OwnUpdate
 		cfg.OwnUpdate = &o
@@ -175,7 +175,7 @@ func (h *hostTest) wait(what string, ok func() bool) {
 	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(end) {
 			state, _ := os.ReadFile(h.cfg.SelfCare.StateFile)
-			prom, _ := os.ReadFile(filepath.Join(h.env.baseDir(), "celld_warden.prom"))
+			prom, _ := os.ReadFile(filepath.Join(h.env.baseDir(), "rhizod_warden.prom"))
 			h.t.Fatalf("never: %s\n%s\n%s", what, state, prom)
 		}
 	}
@@ -227,7 +227,7 @@ func TestHypervisorRestartsItself(t *testing.T) {
 		t.Fatalf("the guest may begin an update while its hypervisor goes down: %v", err)
 	}
 	l, err := hyper.LoadList(h.cfg.OwnUpdate.ListFile)
-	if err != nil || !slices.Equal(l.Guests, []string{"app", "node1"}) || !slices.Equal(l.Cells, []string{"node1"}) || l.Kernel != "k2" || len(l.Leases) != 2 {
+	if err != nil || !slices.Equal(l.Guests, []string{"app", "node1"}) || !slices.Equal(l.Nodes, []string{"node1"}) || l.Kernel != "k2" || len(l.Leases) != 2 {
 		t.Fatalf("%+v %v", l, err)
 	}
 	h.down("k2")
@@ -246,7 +246,7 @@ func TestHypervisorRestartsItself(t *testing.T) {
 	h.sys.change(func(f *hyper.Facts) { f.Guests[1].Status = "Running" })
 	h.scan(0)
 	h.wait("end", func() bool { return h.update() == selfcare.OK })
-	waitMetric(t, h.env, `celld_warden_own_update_bad{kind="restart"} 0`)
+	waitMetric(t, h.env, `rhizod_warden_own_update_bad{kind="restart"} 0`)
 	if h.sys.reboots.Load() != 1 || len(h.fake.started)+len(h.fake.restarted)+len(h.fake.stopped)+len(h.fake.restored)+len(h.fake.createdSnaps) != 0 {
 		t.Error("the Warden has touched a guest")
 	}
@@ -262,7 +262,7 @@ func TestHypervisorComesBackWrong(t *testing.T) {
 	h.start()
 	h.scan(1) // and the scan would like another restart
 	waitLong(t, "unhealthy", func() bool { return h.update() == selfcare.Unhealthy })
-	waitMetric(t, h.env, `celld_warden_own_update_bad{kind="restart"} 1`)
+	waitMetric(t, h.env, `rhizod_warden_own_update_bad{kind="restart"} 1`)
 	b := h.mine()
 	if b.Machine == nil || b.Machine.Bad == nil || b.Machine.Bad.Kernel != "k2" || !strings.Contains(b.Machine.Bad.Detail, "guest app ran before") {
 		t.Fatalf("%+v", b.Machine)
@@ -287,7 +287,7 @@ func TestHypervisorWaits(t *testing.T) {
 	h.beat("node1", func(b *protocol.Heartbeat) { b.Care = &protocol.Care{Update: selfcare.Running} })
 	h.start()
 	h.wait("due", func() bool { return h.update() == selfcare.Restarting })
-	waitMetric(t, h.env, `celld_warden_restart_blocked{code="guests"} 1`)
+	waitMetric(t, h.env, `rhizod_warden_restart_blocked{code="guests"} 1`)
 	time.Sleep(3 * time.Second)
 	if h.sys.reboots.Load() != 0 {
 		t.Fatal("goes down during the update of a guest")
@@ -299,8 +299,8 @@ func TestHypervisorWaits(t *testing.T) {
 	}
 	h.beat("node1", func(b *protocol.Heartbeat) { b.Care = nil })
 	h.wait("nothing in the way", func() bool {
-		prom, _ := os.ReadFile(filepath.Join(h.env.baseDir(), "celld_warden.prom"))
-		return strings.Contains(string(prom), `celld_warden_restart_blocked{code="guests"} 0`)
+		prom, _ := os.ReadFile(filepath.Join(h.env.baseDir(), "rhizod_warden.prom"))
+		return strings.Contains(string(prom), `rhizod_warden_restart_blocked{code="guests"} 0`)
 	})
 	time.Sleep(3 * time.Second)
 	if h.sys.reboots.Load() != 0 {
@@ -355,10 +355,10 @@ func TestPlanOnlyDoesNothing(t *testing.T) {
 	h := newHostTest(t, warden.PlanOnly)
 	h.scan(1, "incus=1>2")
 	h.start()
-	waitMetric(t, h.env, `celld_warden_own_update_mode{mode="plan"} 1`)
-	waitMetric(t, h.env, `celld_warden_restart_blocked{code="peer"} 0`)
+	waitMetric(t, h.env, `rhizod_warden_own_update_mode{mode="plan"} 1`)
+	waitMetric(t, h.env, `rhizod_warden_restart_blocked{code="peer"} 0`)
 	h.beat("hv1", func(b *protocol.Heartbeat) { b.Machine.Asked = true })
-	waitMetric(t, h.env, `celld_warden_restart_blocked{code="peer"} 1`)
+	waitMetric(t, h.env, `rhizod_warden_restart_blocked{code="peer"} 1`)
 	if b := h.mine(); b.Machine == nil || b.Machine.Next != "k2" || b.Care != nil && b.Care.Update != "" {
 		t.Errorf("%+v %+v", b.Machine, b.Care)
 	}
@@ -379,11 +379,11 @@ func TestWardenWithoutOwnUpdate(t *testing.T) {
 	h.start()
 	h.wait("a plan", func() bool { return h.mine().Host == "hv2" })
 	time.Sleep(2500 * time.Millisecond)
-	prom, _ := os.ReadFile(filepath.Join(h.env.baseDir(), "celld_warden.prom"))
+	prom, _ := os.ReadFile(filepath.Join(h.env.baseDir(), "rhizod_warden.prom"))
 	if b := h.mine(); b.Machine != nil || b.Care != nil && b.Care.Update != "" || !b.Healthy || h.sys.reads.Load() != 0 {
 		t.Errorf("%+v", b)
 	}
-	for _, m := range []string{"celld_warden_own_update", "celld_warden_restart_blocked"} {
+	for _, m := range []string{"rhizod_warden_own_update", "rhizod_warden_restart_blocked"} {
 		if strings.Contains(string(prom), m) {
 			t.Errorf("has %s", m)
 		}

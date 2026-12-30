@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/durable"
-	"celld/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/envelope"
 )
 
 // What a role needs for GitOps, as it is named in the metrics.
@@ -66,7 +66,7 @@ func NewSetup(parts ...Part) *Setup {
 func (s *Setup) report(part string, err error) {
 	if err != nil && !s.logged[part] {
 		s.logged[part] = true
-		log.Printf("celld gitops: %s cannot be used, no GitOps with it: %v", part, err)
+		log.Printf("rhizod gitops: %s cannot be used, no GitOps with it: %v", part, err)
 	}
 }
 
@@ -85,15 +85,15 @@ func (s *Setup) Metrics(role string, now time.Time) string {
 		return s.text
 	}
 	var b strings.Builder
-	// These words name the cell, which had this metric first. node_exporter drops the metric from all but one
+	// These words name the node, which had this metric first. node_exporter drops the metric from all but one
 	// file of a host if the help texts differ, and two services of a host can have different releases for a while.
-	b.WriteString("# HELP celld_setup_usable 0 if the cell cannot use a file that GitOps needs.\n# TYPE celld_setup_usable gauge\n")
+	b.WriteString("# HELP rhizod_setup_usable 0 if the node cannot use a file that GitOps needs.\n# TYPE rhizod_setup_usable gauge\n")
 	for _, p := range s.parts {
 		ok := 1
 		if s.missing[p.Name] || p.Check() != nil {
 			ok = 0
 		}
-		fmt.Fprintf(&b, "celld_setup_usable{role=%q,part=%q} %d\n", role, p.Name, ok)
+		fmt.Fprintf(&b, "rhizod_setup_usable{role=%q,part=%q} %d\n", role, p.Name, ok)
 	}
 	s.checked, s.text = now, b.String()
 	return s.text

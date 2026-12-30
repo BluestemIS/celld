@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/durable"
 )
 
 // Results. Every action has one Started and later one of the others.
@@ -185,7 +185,7 @@ func (j *Journal) locked(fn func(content) error) error {
 	var full errBacklog
 	if !errors.As(err, &full) { // reported on its own
 		if err != nil && j.fail == nil {
-			log.Printf("celld: the journal is not usable, nothing is changed on this host: %v", err)
+			log.Printf("rhizod: the journal is not usable, nothing is changed on this host: %v", err)
 		}
 		j.fail = err
 	}
@@ -333,7 +333,7 @@ func (j *Journal) Run(done <-chan struct{}, publish func(Record) error) {
 	for {
 		err := j.Send(publish)
 		if err != nil && !failing {
-			log.Printf("celld: records of changes not sent, trying again: %v", err)
+			log.Printf("rhizod: records of changes not sent, trying again: %v", err)
 		}
 		failing = err != nil
 		select {
@@ -367,18 +367,18 @@ func (j *Journal) Metrics(role string) string {
 			unsent, age = len(un), max(0, j.now().Sub(un[0].Time).Seconds())
 		}
 	}
-	return fmt.Sprintf(`# HELP celld_journal_usable 0 if changes cannot be recorded, which stops them.
-# TYPE celld_journal_usable gauge
-celld_journal_usable{role=%[1]q} %[2]d
-# HELP celld_journal_unsent Records of changes that the mesh has not taken yet.
-# TYPE celld_journal_unsent gauge
-celld_journal_unsent{role=%[1]q} %[3]d
-# HELP celld_journal_unsent_age_seconds Age of the oldest record that the mesh has not taken.
-# TYPE celld_journal_unsent_age_seconds gauge
-celld_journal_unsent_age_seconds{role=%[1]q} %.0[4]f
-# HELP celld_actions_broken_off Changes of the last 24 hours that broke off, so that nobody knows whether they are complete.
-# TYPE celld_actions_broken_off gauge
-celld_actions_broken_off{role=%[1]q} %[5]d
+	return fmt.Sprintf(`# HELP rhizod_journal_usable 0 if changes cannot be recorded, which stops them.
+# TYPE rhizod_journal_usable gauge
+rhizod_journal_usable{role=%[1]q} %[2]d
+# HELP rhizod_journal_unsent Records of changes that the mesh has not taken yet.
+# TYPE rhizod_journal_unsent gauge
+rhizod_journal_unsent{role=%[1]q} %[3]d
+# HELP rhizod_journal_unsent_age_seconds Age of the oldest record that the mesh has not taken.
+# TYPE rhizod_journal_unsent_age_seconds gauge
+rhizod_journal_unsent_age_seconds{role=%[1]q} %.0[4]f
+# HELP rhizod_actions_broken_off Changes of the last 24 hours that broke off, so that nobody knows whether they are complete.
+# TYPE rhizod_actions_broken_off gauge
+rhizod_actions_broken_off{role=%[1]q} %[5]d
 `, role, usable, unsent, age, broken)
 }
 

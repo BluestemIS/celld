@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/envelope"
-	"celld/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/executor"
 )
 
 // Units stands for systemd.
@@ -56,7 +56,7 @@ type Exec struct {
 // Start runs an executor in mode enforce until the test ends.
 func Start(t testing.TB, cfg executor.Config, mesh executor.Mesh, units Units, keys envelope.Keys) Exec {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "celld-exec-") // the path of a socket must be short
+	dir, err := os.MkdirTemp("/tmp", "rhizod-exec-") // the path of a socket must be short
 	if err != nil {
 		t.Fatal(err)
 	}

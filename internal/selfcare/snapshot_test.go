@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/envelope"
 )
 
 func withSnapshot(t *testing.T, at time.Time) *nightly {
@@ -69,7 +69,7 @@ func TestReportToTheWarden(t *testing.T) {
 			if o == nil || o.Healthy != c.healthy || o.Request != id {
 				t.Fatalf("owes %+v", o)
 			}
-			n.start() // the report outlives the cell
+			n.start() // the report outlives the node
 			if o := n.owes(end.Add(20 * time.Minute)); o == nil || o.Healthy != c.healthy {
 				t.Fatalf("after a restart owes %+v", o)
 			}
@@ -120,7 +120,7 @@ func TestRefusedSnapshot(t *testing.T) {
 	}
 }
 
-// inWindow lets the minutes of a window pass, with a cell that waits 90 seconds for the Warden. answers tells whether the
+// inWindow lets the minutes of a window pass, with a node that waits 90 seconds for the Warden. answers tells whether the
 // nth request, from 0, gets a snapshot. It returns when each request was made.
 func (n *nightly) inWindow(from, to time.Time, answers func(int) bool) (asked []time.Time) {
 	for now := from; now.Before(to); now = now.Add(5 * time.Second) {
@@ -193,7 +193,7 @@ func TestNoWardenAllNight(t *testing.T) {
 	if !strings.Contains(strings.Join(n.said, "\n"), "hold: the Warden has not answered 3 requests for a snapshot") {
 		t.Error(strings.Join(n.said, "\n"))
 	}
-	n.start() // a restart of the cell forgets none of them
+	n.start() // a restart of the node forgets none of them
 	if l := n.k.Owes(start.Add(owedFor)); len(l) != maxLost || n.k.Begin(n.sit, start.Add(owedFor)) {
 		t.Errorf("owes %+v", l)
 	}

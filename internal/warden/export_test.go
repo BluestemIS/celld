@@ -3,9 +3,9 @@ package warden
 import (
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/executor"
-	"celld/internal/hyper"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/hyper"
 )
 
 func init() { leaseTTL = 4 * time.Second }

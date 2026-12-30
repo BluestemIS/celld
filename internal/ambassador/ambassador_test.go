@@ -22,12 +22,12 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/ambassador"
-	"celld/internal/authority"
-	"celld/internal/broker"
-	"celld/internal/control/controltest"
-	"celld/internal/nervous"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/ambassador"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/broker"
+	"github.com/BluestemIS/rhizod/internal/control/controltest"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 func writePEM(t *testing.T, path, typ string, der []byte) {
@@ -119,7 +119,7 @@ tls {
 	defer ntfySrv.Close()
 
 	logFile := filepath.Join(dir, "digests.jsonl")
-	metricsFile := filepath.Join(dir, "celld_ambassador.prom")
+	metricsFile := filepath.Join(dir, "rhizod_ambassador.prom")
 	qdrantSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/points/scroll") {
 			_, _ = w.Write([]byte(`{"result":{"points":[
@@ -139,12 +139,12 @@ tls {
 		CoalesceWindowSec: 5,
 		TerminalGraceSec:  1,
 		NtfyURL:           ntfySrv.URL,
-		NtfyTopic:         "celld",
+		NtfyTopic:         "rhizod",
 		DigestLogFile:     logFile,
 		MetricsFile:       metricsFile,
 		HeartbeatSec:      30,
 		QdrantURL:         qdrantSrv.URL,
-		QdrantCollection:  "celld_antibodies",
+		QdrantCollection:  "rhizod_antibodies",
 	}, nc)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -211,7 +211,7 @@ tls {
 	}
 	post := ntfyPosts[0]
 	mu.Unlock()
-	if post["click"] != "https://opik.mesh.example" || post["topic"] != "celld" {
+	if post["click"] != "https://opik.mesh.example" || post["topic"] != "rhizod" {
 		t.Fatalf("unexpected ntfy payload: %+v", post)
 	}
 
@@ -251,13 +251,13 @@ tls {
 	}
 	ms := string(rawMetrics)
 	for _, want := range []string{
-		`celld_mesh_quorum_ok 1`,
-		`celld_control_usable{role="ambassador"} 1`,
-		`celld_mesh_replicas_online 1`,
-		`celld_mesh_cell_healthy{cell="ambassador",hypervisor="hv2"} 1`,
-		`celld_mesh_active_inhibits 0`,
-		`celld_mesh_antibodies_total{outcome="cured",status="verified"} 1`,
-		`celld_mesh_antibodies_total{outcome="cured",status="legacy"} 1`,
+		`rhizod_mesh_quorum_ok 1`,
+		`rhizod_control_usable{role="ambassador"} 1`,
+		`rhizod_mesh_replicas_online 1`,
+		`rhizod_mesh_node_healthy{node="ambassador",hypervisor="hv2"} 1`,
+		`rhizod_mesh_active_inhibits 0`,
+		`rhizod_mesh_antibodies_total{outcome="cured",status="verified"} 1`,
+		`rhizod_mesh_antibodies_total{outcome="cured",status="legacy"} 1`,
 	} {
 		if !strings.Contains(ms, want) {
 			t.Fatalf("metrics missing %q:\n%s", want, ms)

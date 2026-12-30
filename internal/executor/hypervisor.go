@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/hyper"
-	"celld/internal/lease"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/hyper"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // HypervisorPolicy tells the executor of a hypervisor where to find what the Warden has written down.
@@ -130,7 +130,7 @@ func joined(l []string) string {
 }
 
 // noHypervisorGoesDown is the other half for the hosts of a group elsewhere, that is those with a broker: such a host must
-// not go down together with a hypervisor that has another broker. That broker can be a guest without a cell, so this asks
+// not go down together with a hypervisor that has another broker. That broker can be a guest without a node, so this asks
 // for each hypervisor that restarts itself. Each side writes its own record before it reads the one of the other.
 func (s *Server) noHypervisorGoesDown(beats []protocol.Heartbeat) error {
 	for _, b := range beats {

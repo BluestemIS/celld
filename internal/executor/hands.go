@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	"celld/internal/envelope"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // Reasons of a denial that a caller handles in its own way.

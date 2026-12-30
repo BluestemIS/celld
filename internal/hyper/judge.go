@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/durable"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 const (
@@ -113,8 +113,8 @@ func recoveries(dir string) (out []string, err error) {
 
 func (v View) replica(g Guest) bool { return strings.HasPrefix(g.Name, v.Replica) }
 
-// cells gives the last word of each guest that has a cell.
-func (v View) cells() (out []protocol.Heartbeat) {
+// nodes gives the last word of each guest that has a node.
+func (v View) nodes() (out []protocol.Heartbeat) {
 	for _, b := range v.Beats {
 		if b.Hypervisor == v.Host && b.Host != v.Host {
 			out = append(out, b)
@@ -141,10 +141,10 @@ func (v View) Running(f Facts) (out []string) {
 	return out
 }
 
-// Names gives all names under which somebody can work on a guest: a cell can have another name than its instance.
+// Names gives all names under which somebody can work on a guest: a node can have another name than its instance.
 func (v View) Names(f Facts) []string {
 	out := v.Running(f)
-	for _, b := range v.cells() {
+	for _, b := range v.nodes() {
 		out = append(out, b.Host)
 	}
 	slices.Sort(out)
@@ -165,9 +165,9 @@ func (v View) BrokerHosts(f Facts) (out []string) {
 }
 
 // place tells on which host a broker is and whether that is a guest of this hypervisor. The server is called like its
-// host, or celld-<host>.
+// host, or rhizod-<host>.
 func (v View) place(f Facts, broker string) (host string, here, ok bool) {
-	is := func(h string) bool { return h == broker || "celld-"+h == broker }
+	is := func(h string) bool { return h == broker || "rhizod-"+h == broker }
 	for _, g := range f.Guests {
 		if is(g.Name) {
 			return g.Name, true, true
@@ -270,7 +270,7 @@ func Before(f Facts, v View, now time.Time) []Reason {
 		r.add(Unknown, "cannot read who has reported: %v", v.BeatsErr)
 		return r
 	}
-	for _, b := range v.cells() {
+	for _, b := range v.nodes() {
 		switch {
 		case now.Sub(b.Timestamp) > beatAge:
 			r.add(Guests, "guest %s is not heard", b.Host)
@@ -411,16 +411,16 @@ type List struct {
 	Kernel string            `json:"kernel"` // that must start
 	Pools  []string          `json:"pools"`
 	Guests []string          `json:"guests"`
-	Cells  []string          `json:"cells"`
+	Nodes  []string          `json:"nodes"`
 	Leases map[string]string `json:"leases,omitempty"` // on the guests, by name
 }
 
 func NewList(f Facts, v View, now time.Time) List {
 	l := List{Host: v.Host, BootID: f.BootID, At: now.UTC(), Kernel: f.Next, Pools: slices.Sorted(maps.Keys(f.Pools)), Guests: v.Running(f)}
-	for _, b := range v.cells() {
-		l.Cells = append(l.Cells, b.Host)
+	for _, b := range v.nodes() {
+		l.Nodes = append(l.Nodes, b.Host)
 	}
-	slices.Sort(l.Cells)
+	slices.Sort(l.Nodes)
 	return l
 }
 
@@ -463,7 +463,7 @@ func (l List) Covers(f Facts, v View, now time.Time) error {
 	case l.Kernel != want.Kernel:
 		return fmt.Errorf("the list of the guests is for kernel %s", l.Kernel)
 	}
-	if m := append(missing(l.Guests, want.Guests), append(missing(l.Cells, want.Cells), missing(l.Pools, want.Pools)...)...); len(m) > 0 {
+	if m := append(missing(l.Guests, want.Guests), append(missing(l.Nodes, want.Nodes), missing(l.Pools, want.Pools)...)...); len(m) > 0 {
 		return fmt.Errorf("the list of the guests lacks %s", strings.Join(m, ", "))
 	}
 	return nil
@@ -508,7 +508,7 @@ func After(f Facts, v View, l List, listErr error, now time.Time) []Reason {
 		}
 	}
 	if v.BeatsErr == nil {
-		for _, c := range l.Cells {
+		for _, c := range l.Nodes {
 			switch b := v.beat(c); {
 			case b == nil || !b.Timestamp.After(f.Boot) || now.Sub(b.Timestamp) > beatAge:
 				r.add(Guests, "guest %s has not reported since the start", c)

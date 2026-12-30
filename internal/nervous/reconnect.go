@@ -41,7 +41,7 @@ func KeepTrying(cfg *tls.Config, name string, up func(), down func(error)) []nat
 		nats.ReconnectHandler(func(*nats.Conn) {
 			r.refused.Store(false)
 			if r.reported.Swap(false) {
-				log.Printf("celld nats: the broker accepts this client again")
+				log.Printf("rhizod nats: the broker accepts this client again")
 			}
 			up()
 		}),
@@ -68,13 +68,13 @@ func (r *retry) onError(_ *nats.Conn, sub *nats.Subscription, err error) {
 	if isRefusal(err) {
 		r.refused.Store(true)
 		if !r.reported.Swap(true) {
-			log.Printf("celld nats: the broker refuses this client, trying again every %s: %v", r.refusedFor, err)
+			log.Printf("rhizod nats: the broker refuses this client, trying again every %s: %v", r.refusedFor, err)
 		}
 		return
 	}
 	if sub != nil {
-		log.Printf("celld nats: %v on %q", err, sub.Subject)
+		log.Printf("rhizod nats: %v on %q", err, sub.Subject)
 		return
 	}
-	log.Printf("celld nats: %v", err)
+	log.Printf("rhizod nats: %v", err)
 }

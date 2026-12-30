@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 type updating struct {
@@ -85,7 +85,7 @@ func TestUpdatePackages(t *testing.T) {
 	if r := ask(h, nil); r.Reason != DeniedBudget || u.n.Load() != 2 {
 		t.Errorf("the third in a day: %+v", r)
 	}
-	// The cell cannot get at the unit by another way.
+	// The node cannot get at the unit by another way.
 	r := ask(h, func(r *Request) {
 		r.Operation, r.ResourceID, r.Params.Unit = OpRestartUnit, "host:node1/unit:"+UpdateUnit, UpdateUnit
 	})

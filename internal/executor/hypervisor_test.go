@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/hyper"
-	"celld/internal/lease"
-	"celld/internal/protocol"
-	"celld/internal/selfcare"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/hyper"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
 
 type hyperMesh struct {
@@ -56,7 +56,7 @@ func newHyperTest(t *testing.T, host string, mesh *hyperMesh) *hyperTest {
 	d := filepath.Dir(r.cfg.BudgetFile)
 	guest := map[string]string{"hv1": "guest1", "hv2": "node1"}[host]
 	if mesh == nil {
-		mesh = &hyperMesh{groupMesh: r.mesh, brokers: []string{"celld-guest1", "celld-node1", "celld-node2"}}
+		mesh = &hyperMesh{groupMesh: r.mesh, brokers: []string{"rhizod-guest1", "rhizod-node1", "rhizod-node2"}}
 		now := time.Now()
 		mesh.beats = nil
 		for h, hv := range map[string]string{"hv1": "hv1", "hv2": "hv2", "guest1": "hv1", "node1": "hv2", "node2": ""} {
@@ -169,7 +169,7 @@ func TestHypervisorRefuses(t *testing.T) {
 		"no module":     {hyper.Kernel, "", func(h *hyperTest) { h.facts.Lacks = map[string][]string{"k2": {"module zfs"}} }},
 		"not readable":  {hyper.Unknown, "guests", func(h *hyperTest) { h.facts.Unknown = []string{"guests: no answer"} }},
 		"guest updates": {hyper.Guests, "update of guest guest1", func(h *hyperTest) { h.beat("guest1").Care = &protocol.Care{Update: "running"} }},
-		"two brokers":   {hyper.Brokers, "", func(h *hyperTest) { h.mesh.brokers[2] = "celld-app-hv1"; h.save(nil) }},
+		"two brokers":   {hyper.Brokers, "", func(h *hyperTest) { h.mesh.brokers[2] = "rhizod-app-hv1"; h.save(nil) }},
 		"peer restarts": {hyper.Peer, "", func(h *hyperTest) { h.beat("hv2").Machine.Asked = true }},
 		"armed snapshot": {hyper.Recovery, "guest1", func(h *hyperTest) {
 			_ = os.WriteFile(filepath.Join(h.cfg.SelfUpdate.Hypervisor.RecoveryDir, "recovery.guest1.json"), []byte("{}"), 0o600)
@@ -317,7 +317,7 @@ func TestLeaseLastsForASlowShutdown(t *testing.T) {
 }
 
 // A host elsewhere with a broker, here node1, does not restart itself while hv1 goes down with another one. That one is a
-// guest without a cell, so nothing but the lease of hv1 shows it.
+// guest without a node, so nothing but the lease of hv1 shows it.
 func TestBrokerElsewhereWaitsForTheHypervisor(t *testing.T) {
 	h := newHyperTest(t, "hv1", nil)
 	r := newRestartTest(t)

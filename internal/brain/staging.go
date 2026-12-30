@@ -10,15 +10,15 @@ import (
 	"regexp"
 	"strings"
 
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 // A session sees only copies, in a directory of its own that is removed when it ends:
 //
-//	evidence/  what the cell has collected about the unit
+//	evidence/  what the node has collected about the unit
 //	files/     copies of managed files, which it may edit
 //
-// It has no tool that runs a command. The cell looks at the edited copies afterwards.
+// It has no tool that runs a command. The node looks at the edited copies afterwards.
 
 // File is a file for a session. Path names the original.
 type File struct{ Path, Content string }
@@ -112,14 +112,14 @@ func (s *staging) changes() (map[string]string, error) {
 }
 
 // writeGuard writes the extension that checks each tool call, outside of what the session can read.
-func writeGuard(agentHome, celld, dir string) (string, error) {
-	if celld == "" {
+func writeGuard(agentHome, rhizod, dir string) (string, error) {
+	if rhizod == "" {
 		var err error
-		if celld, err = os.Executable(); err != nil {
+		if rhizod, err = os.Executable(); err != nil {
 			return "", err
 		}
 	}
-	command, err := json.Marshal([]string{celld, "guard", "--mode", "session", "--dir", dir})
+	command, err := json.Marshal([]string{rhizod, "guard", "--mode", "session", "--dir", dir})
 	if err != nil {
 		return "", err
 	}

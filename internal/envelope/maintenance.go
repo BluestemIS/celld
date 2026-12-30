@@ -35,7 +35,7 @@ func (m MaintenanceException) signed() []byte {
 	actions := slices.Clone(m.Actions)
 	slices.Sort(actions)
 	return Canonical(
-		"celld/maintenance-exception",
+		"rhizod/maintenance-exception",
 		strconv.Itoa(m.V),
 		m.ID,
 		m.Host,

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 var (
@@ -188,7 +188,7 @@ func TestCompare(t *testing.T) {
 	}
 }
 
-// A whole night with a restart of celld in the middle.
+// A whole night with a restart of rhizod in the middle.
 func TestNight(t *testing.T) {
 	d := t.TempDir()
 	cfg := Config{ScanFile: filepath.Join(d, "scan"), StateFile: filepath.Join(d, "state", "care.json")}
@@ -206,7 +206,7 @@ func TestNight(t *testing.T) {
 	k.Tick(Situation{Host: "node1"}, evening)
 	k.Tick(Situation{Host: "node1"}, evening.Add(10*time.Second)) // not due
 	k.Tick(Situation{Host: "node1"}, night.Add(-15*time.Minute))
-	if c := k.Care(); c.Decision != Update || c.Updates != 1 || c.Security != 1 || !strings.Contains(k.Metrics("serve"), `celld_selfcare_decision{role="serve",decision="update"} 1`) {
+	if c := k.Care(); c.Decision != Update || c.Updates != 1 || c.Security != 1 || !strings.Contains(k.Metrics("serve"), `rhizod_selfcare_decision{role="serve",decision="update"} 1`) {
 		t.Fatalf("%+v", c)
 	}
 	k = New(cfg, report) // restarted during the window, packages already installed
@@ -257,7 +257,7 @@ func TestCannotAct(t *testing.T) {
 		for _, i := range a.Imports {
 			switch p := strings.Trim(i.Path.Value, `"`); {
 			case p == "os/exec", p == "syscall", p == "net", strings.HasPrefix(p, "net/"), strings.Contains(p, "x/sys"),
-				strings.Contains(p, "celld/internal/") && !strings.HasSuffix(p, "/protocol"):
+				strings.Contains(p, "github.com/BluestemIS/rhizod/internal/") && !strings.HasSuffix(p, "/protocol"):
 				t.Errorf("%s imports %s", f, p)
 			}
 		}

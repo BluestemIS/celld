@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" width="1200" height="740" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, DejaVu Sans, sans-serif">
-<title id="t">What happens when a service fails</title><desc id="d">The cell notices, looks whether the cause is elsewhere, passes six checks and has the service restarted. If that does not help, a model may suggest a change, which the Steward and a reviewer check before the host applies it. A change that does not help is taken back and a person is told.</desc>
+<title id="t">What happens when a service fails</title><desc id="d">The node notices, looks whether the cause is elsewhere, passes six checks and has the service restarted. If that does not help, a model may suggest a change, which the Steward and a reviewer check before the host applies it. A change that does not help is taken back and a person is told.</desc>
 <rect width="1200" height="740" rx="14" fill="#ffffff" stroke="#d9e2ec"/>
 <text x="30" y="42" font-size="22" text-anchor="start" fill="#1f2933" font-weight="700">What happens when a service fails</text>
 <rect x="30" y="75" width="180" height="96" rx="9" fill="#f1f4f7" stroke="#7b8794" stroke-width="1.6"/>

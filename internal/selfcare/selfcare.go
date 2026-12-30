@@ -1,5 +1,5 @@
 // Package selfcare lets a host plan its own updates and says when it may install them. There is no code here that
-// installs, restarts or runs anything: the cell asks the executor. Each morning it compares its plan with what happened.
+// installs, restarts or runs anything: the node asks the executor. Each morning it compares its plan with what happened.
 package selfcare
 
 import (
@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 // Decisions of a plan.
@@ -330,27 +330,27 @@ func New(cfg Config, report func(protocol.AuditEvent)) *Keeper {
 		return nil
 	}
 	if err := cfg.defaults(); err != nil {
-		log.Printf("celld selfcare: disabled: %v", err)
+		log.Printf("rhizod selfcare: disabled: %v", err)
 		return nil
 	}
 	k := &Keeper{cfg: cfg, report: report}
 	if cfg.StateFile != "" {
 		if data, err := os.ReadFile(cfg.StateFile); err == nil {
 			if err := json.Unmarshal(data, &k.st); err != nil {
-				log.Printf("celld selfcare: state file ignored: %v", err)
+				log.Printf("rhizod selfcare: state file ignored: %v", err)
 				k.st = state{}
 			}
 		} else if !errors.Is(err, os.ErrNotExist) {
-			log.Printf("celld selfcare: %v", err)
+			log.Printf("rhizod selfcare: %v", err)
 		}
 	}
 	if u := k.st.Update; u != nil && u.Result == Running {
 		// Nobody has waited for the end. The check starts now.
-		u.Ended, u.Result, u.Detail, u.Unknown = time.Now(), Checking, "the cell was restarted meanwhile", true
+		u.Ended, u.Result, u.Detail, u.Unknown = time.Now(), Checking, "the node was restarted meanwhile", true
 		if u.Request != "" && !u.HasSnapshot {
-			// The state of before the snapshot. Either the host has gone back to it, or the cell ended before it had one. In
+			// The state of before the snapshot. Either the host has gone back to it, or the node ended before it had one. In
 			// both cases nothing of the update is here.
-			u.Result, u.Detail = Failed, "the host is as it was before the update: it went back to its snapshot, or the cell ended before there was one"
+			u.Result, u.Detail = Failed, "the host is as it was before the update: it went back to its snapshot, or the node ended before there was one"
 			k.owe(Owed{Request: u.Request, Healthy: true, Detail: "nothing was installed", Until: time.Now().Add(owedFor)})
 		}
 		k.keep()
@@ -421,13 +421,13 @@ func (k *Keeper) Tick(sit Situation, now time.Time) {
 
 func (k *Keeper) keep() {
 	if err := k.save(); err != nil {
-		log.Printf("celld selfcare: save state: %v", err)
+		log.Printf("rhizod selfcare: save state: %v", err)
 	}
 }
 
 func (k *Keeper) tell(host, event, result, detail string) {
 	if k.report == nil {
-		log.Printf("celld selfcare: %s %s: %s", event, result, detail)
+		log.Printf("rhizod selfcare: %s %s: %s", event, result, detail)
 	} else {
 		k.report(protocol.AuditEvent{Host: host, Event: event, Action: "report", Result: result, Detail: detail})
 	}
@@ -506,7 +506,7 @@ func security(l []Package) (n int) {
 	return n
 }
 
-// Metrics for the textfile collector. role is the one that plans: a cell and a Warden on one host would both report.
+// Metrics for the textfile collector. role is the one that plans: a node and a Warden on one host would both report.
 func (k *Keeper) Metrics(role string) string {
 	if k == nil {
 		return ""
@@ -522,25 +522,25 @@ func (k *Keeper) Metrics(role string) string {
 	}
 	num := func(v bool) int { return map[bool]int{true: 1}[v] }
 	p := k.st.Plan
-	fmt.Fprintf(&b, "# HELP celld_selfcare_decision What this host would do in its next window.\n# TYPE celld_selfcare_decision gauge\n")
+	fmt.Fprintf(&b, "# HELP rhizod_selfcare_decision What this host would do in its next window.\n# TYPE rhizod_selfcare_decision gauge\n")
 	for _, d := range []string{None, Update, Hold} {
-		fmt.Fprintf(&b, "celld_selfcare_decision{role=%q,decision=%q} %d\n", role, d, num(d == p.Decision))
+		fmt.Fprintf(&b, "rhizod_selfcare_decision{role=%q,decision=%q} %d\n", role, d, num(d == p.Decision))
 	}
-	gauge("celld_selfcare_updates_planned", "Packages this host would install.", len(p.Updates))
-	gauge("celld_selfcare_security_planned", "Security updates among them.", security(p.Updates))
-	gauge("celld_selfcare_restart_planned", "1 if the host would restart.", num(p.Restart))
-	gauge("celld_selfcare_plan_timestamp_seconds", "When the plan was made.", p.At.Unix())
+	gauge("rhizod_selfcare_updates_planned", "Packages this host would install.", len(p.Updates))
+	gauge("rhizod_selfcare_security_planned", "Security updates among them.", security(p.Updates))
+	gauge("rhizod_selfcare_restart_planned", "1 if the host would restart.", num(p.Restart))
+	gauge("rhizod_selfcare_plan_timestamp_seconds", "When the plan was made.", p.At.Unix())
 	if r := k.st.Review; r != nil {
-		gauge("celld_selfcare_review_agrees", "1 if the last night did what this host had planned.", num(r.Agrees))
-		gauge("celld_selfcare_review_differences", "Differences between plan and night.", len(r.Differences))
-		gauge("celld_selfcare_review_timestamp_seconds", "Scan the review is based on.", r.At.Unix())
+		gauge("rhizod_selfcare_review_agrees", "1 if the last night did what this host had planned.", num(r.Agrees))
+		gauge("rhizod_selfcare_review_differences", "Differences between plan and night.", len(r.Differences))
+		gauge("rhizod_selfcare_review_timestamp_seconds", "Scan the review is based on.", r.At.Unix())
 	}
 	if u := k.st.Update; u != nil {
-		fmt.Fprintf(&b, "# HELP celld_selfcare_update_result The last update that this host carried out by itself.\n# TYPE celld_selfcare_update_result gauge\n")
+		fmt.Fprintf(&b, "# HELP rhizod_selfcare_update_result The last update that this host carried out by itself.\n# TYPE rhizod_selfcare_update_result gauge\n")
 		for _, r := range []string{Running, Checking, Restarting, OK, Failed, Unhealthy} {
-			fmt.Fprintf(&b, "celld_selfcare_update_result{role=%q,result=%q} %d\n", role, r, num(r == u.Result))
+			fmt.Fprintf(&b, "rhizod_selfcare_update_result{role=%q,result=%q} %d\n", role, r, num(r == u.Result))
 		}
-		gauge("celld_selfcare_update_timestamp_seconds", "When it started.", u.Started.Unix())
+		gauge("rhizod_selfcare_update_timestamp_seconds", "When it started.", u.Started.Unix())
 	}
 	return b.String()
 }

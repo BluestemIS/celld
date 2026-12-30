@@ -22,10 +22,10 @@ import (
 	"sync"
 	"time"
 
-	"celld/internal/budget"
-	"celld/internal/durable"
-	"celld/internal/journal"
-	"celld/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/durable"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
 var (
@@ -396,7 +396,7 @@ func (l *Lease) keep(stop <-chan struct{}) {
 			return
 		case <-t.C:
 			if err := l.Confirm(); err != nil && l.ctx.Err() == nil {
-				log.Printf("celld: %v", err)
+				log.Printf("rhizod: %v", err)
 			}
 		}
 	}
@@ -497,7 +497,7 @@ func (l *Lease) Release() {
 		_, err = l.m.store.WriteLease(l.name, data, l.rev)
 	}
 	if err != nil && !errors.Is(err, ErrConflict) {
-		log.Printf("celld: lease %s not released, it lapses in %s: %v", l.name, l.rec.TTL, err)
+		log.Printf("rhizod: lease %s not released, it lapses in %s: %v", l.name, l.rec.TTL, err)
 	}
 }
 
@@ -584,10 +584,10 @@ func (l *Lease) settle(ctx context.Context, f fence) error {
 	if !started {
 		// The crash came between the two notes and nothing began, or somebody has moved the journal away in the middle of
 		// the work. So systemd was asked, but there is no record to close.
-		log.Printf("celld: %s %s is open but not in the journal. Nothing of it runs now: %s", f.Open.Op, f.Open.Target, state)
+		log.Printf("rhizod: %s %s is open but not in the journal. Nothing of it runs now: %s", f.Open.Op, f.Open.Target, state)
 		return nil
 	}
-	log.Printf("celld: %s %s was broken off at an earlier time and has settled: %s", f.Open.Op, f.Open.Target, state)
+	log.Printf("rhizod: %s %s was broken off at an earlier time and has settled: %s", f.Open.Op, f.Open.Target, state)
 	return l.m.record(l.name, *f.Open, journal.Settled, state)
 }
 
@@ -618,7 +618,7 @@ func (m *Manager) Reconcile(ctx context.Context, prefix string) {
 	for _, name := range m.open(prefix) {
 		l, err := m.Resource(name).Acquire(ctx, "look after a crash")
 		if err != nil && !errors.Is(err, ErrBusy) {
-			log.Printf("celld: %v", err)
+			log.Printf("rhizod: %v", err)
 		}
 		l.Release()
 	}
@@ -626,8 +626,8 @@ func (m *Manager) Reconcile(ctx context.Context, prefix string) {
 
 // Metrics covers the journal too.
 func (m *Manager) Metrics(role, prefix string) string {
-	return m.log.Metrics(role) + fmt.Sprintf("# HELP celld_actions_open Changes under way, or with an unknown end that nobody could settle yet.\n"+
-		"# TYPE celld_actions_open gauge\ncelld_actions_open{role=%q} %d\n", role, len(m.open(prefix)))
+	return m.log.Metrics(role) + fmt.Sprintf("# HELP rhizod_actions_open Changes under way, or with an unknown end that nobody could settle yet.\n"+
+		"# TYPE rhizod_actions_open gauge\nrhizod_actions_open{role=%q} %d\n", role, len(m.open(prefix)))
 }
 
 // Act carries out one change. allowed is the last check before do, with the resource locked. If ctx ends while do runs,
@@ -692,7 +692,7 @@ func (l *Lease) Act(ctx context.Context, op, target string, allowed, do func(con
 	}
 	// If the end cannot be recorded, the note on the resource stays and the next owner looks at the state.
 	if rerr := l.m.record(l.name, w, result, detail); rerr != nil {
-		log.Printf("celld: end of %s %s (%s) not recorded: %v", op, target, result, rerr)
+		log.Printf("rhizod: end of %s %s (%s) not recorded: %v", op, target, result, rerr)
 		return err
 	}
 	if result == journal.Unknown {
@@ -700,7 +700,7 @@ func (l *Lease) Act(ctx context.Context, op, target string, allowed, do func(con
 	}
 	f.Open = nil
 	if ferr := l.m.writeFence(l.name, f); ferr != nil {
-		log.Printf("celld: %v", ferr) // the journal knows the end
+		log.Printf("rhizod: %v", ferr) // the journal knows the end
 	}
 	return err
 }

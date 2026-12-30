@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/budget"
-	"celld/internal/envelope"
-	"celld/internal/nervous"
-	"celld/internal/opik"
-	"celld/internal/protocol"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/envelope"
+	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/opik"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/nats-io/nats.go"
 )
 
@@ -68,7 +68,7 @@ var (
 	cloudWait = 25 * time.Second
 )
 
-const defaultReviewSeen = "/var/lib/celld/review/seen.log"
+const defaultReviewSeen = "/var/lib/rhizod/review/seen.log"
 
 // ReviewerMetrics gives the metrics of a reviewer in every mode. r is nil unless it may review.
 func ReviewerMetrics(cfg ReviewConfig, nc *nervous.Client, r *Reviewer) func() string {
@@ -135,20 +135,20 @@ func (r *Reviewer) Run(ctx context.Context) error {
 			err = fmt.Errorf("%s sent a review request of %q", from, req.GateHost)
 		}
 		if err != nil {
-			log.Printf("celld reviewer: %v", err)
+			log.Printf("rhizod reviewer: %v", err)
 			return
 		}
 		select {
 		case r.queue <- req:
-		default: // the cell suggests it again when nobody answers
-			log.Printf("celld reviewer: proposal %s of %s is left out, %d are waiting", req.Proposal.ProposalID, req.Proposal.Host, len(r.queue))
+		default: // the node suggests it again when nobody answers
+			log.Printf("rhizod reviewer: proposal %s of %s is left out, %d are waiting", req.Proposal.ProposalID, req.Proposal.Host, len(r.queue))
 		}
 	})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = sub.Unsubscribe() }()
-	log.Printf("celld reviewer listening host=%s hypervisor=%s", r.host, r.hypervisor)
+	log.Printf("rhizod reviewer listening host=%s hypervisor=%s", r.host, r.hypervisor)
 	for { // one at a time: the model answers one question at a time, and each answer can cost money
 		select {
 		case <-ctx.Done():
@@ -179,11 +179,11 @@ func (r *Reviewer) HandleRequest(ctx context.Context, req ReviewRequest) {
 		return
 	}
 	if _, ok := r.trust.VerifyHost(req.GateHost, envelope.Steward, req.CanonicalBytes(), req.GateSig); !ok {
-		log.Printf("celld reviewer: invalid gate signature on proposal %s", p.ProposalID)
+		log.Printf("rhizod reviewer: invalid gate signature on proposal %s", p.ProposalID)
 		return
 	}
-	if th, ok := r.trust.VerifyHost(p.Host, envelope.Cell, p.CanonicalBytes(), p.ProposerSig); !ok || th.Hypervisor != p.Hypervisor {
-		log.Printf("celld reviewer: invalid proposer signature on proposal %s", p.ProposalID)
+	if th, ok := r.trust.VerifyHost(p.Host, envelope.Node, p.CanonicalBytes(), p.ProposerSig); !ok || th.Hypervisor != p.Hypervisor {
+		log.Printf("rhizod reviewer: invalid proposer signature on proposal %s", p.ProposalID)
 		return
 	}
 
@@ -218,24 +218,24 @@ func (r *Reviewer) HandleRequest(ctx context.Context, req ReviewRequest) {
 		for _, c := range changes {
 			approval, undo, err := signer.ApproveChangePeer(p.Host, c.path, req.BaseCommit, []byte(c.before), []byte(c.after))
 			if err != nil {
-				log.Printf("celld reviewer: failed to co-sign %s on proposal %s: %v", c.path, p.ProposalID, err)
+				log.Printf("rhizod reviewer: failed to co-sign %s on proposal %s: %v", c.path, p.ProposalID, err)
 				return
 			}
 			verdict.PeerApprovals[c.path], verdict.UndoApprovals[c.path] = approval, undo
 		}
 	}
 	if err := r.nc.MayAct(ctx, "review", r.host, r.host); err != nil {
-		log.Printf("celld reviewer: %v", err)
+		log.Printf("rhizod reviewer: %v", err)
 		return
 	}
 	verdict.PeerSig = SignCanonical(r.priv, verdict.CanonicalBytes())
 
 	if err := r.sign.Publish(r.nc.Conn(), envelope.Verdict, VerdictSubject(r.host), verdict); err != nil {
-		log.Printf("celld reviewer: verdict on %s not sent: %v", p.ProposalID, err)
+		log.Printf("rhizod reviewer: verdict on %s not sent: %v", p.ProposalID, err)
 		return
 	}
 
-	log.Printf("celld reviewer host=%s proposal=%s decision=%s model=%s", r.host, p.ProposalID, decision, modelUsed)
+	log.Printf("rhizod reviewer host=%s proposal=%s decision=%s model=%s", r.host, p.ProposalID, decision, modelUsed)
 	_ = r.nc.PublishAudit(protocol.AuditEvent{
 		Host:       r.host,
 		Event:      "peer_review",
@@ -299,18 +299,18 @@ Respond with strict JSON only: {"decision":"APPROVE"|"REJECT","critique":"one co
 			}
 			why = err.Error()
 		}
-		log.Printf("celld reviewer: no answer of the local model: %s", why)
+		log.Printf("rhizod reviewer: no answer of the local model: %s", why)
 	}
 	if key := os.Getenv("OPENROUTER_API_KEY"); key != "" && r.cfg.PrimaryModel != "" && r.cfg.MaxCloudPerDay >= 0 {
 		if err := r.cloud.Spend(budget.Charge{Key: "review/openrouter", Max: r.cfg.MaxCloudPerDay, Window: 24 * time.Hour}); err != nil {
-			log.Printf("celld reviewer: the primary model is not asked: %v", err)
+			log.Printf("rhizod reviewer: the primary model is not asked: %v", err)
 			return "REJECT", "no reviewer LLM may be asked now (fail-closed)", "none", 0, 0
 		}
 		d, c, in, out, err := r.callChat(ctx, cloudWait, r.cfg.PrimaryURL, key, r.cfg.PrimaryModel, system, user)
 		if err == nil {
 			return d, c, r.cfg.PrimaryModel, in, out
 		}
-		log.Printf("celld reviewer: no answer of OpenRouter: %v", err)
+		log.Printf("rhizod reviewer: no answer of OpenRouter: %v", err)
 	}
 	return "REJECT", "no reviewer LLM reachable (fail-closed)", "none", 0, 0
 }

@@ -19,7 +19,7 @@ import (
 //go:embed web/*
 var embeddedWeb embed.FS
 
-// Server serves the read-only celldash HTTP API, SSE stream, and embedded web assets.
+// Server serves the read-only rhizodash HTTP API, SSE stream, and embedded web assets.
 type Server struct {
 	cfg       Config
 	collector *Collector
@@ -69,7 +69,7 @@ func (s *Server) onlyFrom(next http.Handler) http.Handler {
 		} else if n, err := netip.ParsePrefix(a); err == nil {
 			nets = append(nets, n.Masked())
 		} else {
-			log.Printf("celldash: allow_from: %q is no address and no network", a)
+			log.Printf("rhizodash: allow_from: %q is no address and no network", a)
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +96,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("celldash listening on %s (nats=%s prom=%s qdrant=%s)",
+		log.Printf("rhizodash listening on %s (nats=%s prom=%s qdrant=%s)",
 			s.cfg.ListenAddr, s.cfg.NATS.URL, s.cfg.PrometheusURL, s.cfg.QdrantURL)
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			errCh <- err
@@ -130,7 +130,7 @@ func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 		NATSConnected: snap.NATSConnected,
 		QuorumOK:      snap.Quorum.OK,
 		Posture:       snap.Posture,
-		Cells:         snap.Counts.TotalCells,
+		Nodes:         snap.Counts.TotalNodes,
 	})
 }
 

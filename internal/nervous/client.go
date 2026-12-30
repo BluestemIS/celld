@@ -14,12 +14,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"celld/internal/authority"
-	"celld/internal/control"
-	"celld/internal/journal"
-	"celld/internal/lease"
-	"celld/internal/protocol"
-	"celld/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/control"
+	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/lease"
+	"github.com/BluestemIS/rhizod/internal/protocol"
+	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/nats-io/nats.go"
 )
 
@@ -65,7 +65,7 @@ func Connect(cfg Config) (*Client, error) {
 	c := &Client{gate: cfg.Gate, controlCfg: cfg.Control}
 	c.control, c.controlErr = control.NewMemory(cfg.Control)
 	if err := c.ControlUsable(); err != nil && c.gate != nil { // a command without a role may have no such files
-		log.Printf("celld role=%s: the pause switch cannot be used, so this role may not act: %v", c.gate.Role(), err)
+		log.Printf("rhizod role=%s: the pause switch cannot be used, so this role may not act: %v", c.gate.Role(), err)
 	}
 	up, down := func() { c.connected.Store(true) }, func(error) { c.connected.Store(false) }
 	nc, err := nats.Connect(cfg.URL, KeepTrying(tlsCfg, cfg.Name, up, down)...)
@@ -199,7 +199,7 @@ func ControlMetrics(role string, err error) string {
 	if err != nil {
 		ok = 0
 	}
-	return fmt.Sprintf("# HELP celld_control_usable 0 if the files of the pause switch cannot be used, which stops all changes.\n# TYPE celld_control_usable gauge\ncelld_control_usable{role=%q} %d\n", role, ok)
+	return fmt.Sprintf("# HELP rhizod_control_usable 0 if the files of the pause switch cannot be used, which stops all changes.\n# TYPE rhizod_control_usable gauge\nrhizod_control_usable{role=%q} %d\n", role, ok)
 }
 
 // PauseView reads and checks the pause switch.
@@ -503,7 +503,7 @@ func (c *Client) inhibits(filter string) ([]protocol.Inhibit, error) {
 	return out, nil
 }
 
-// PublishHeartbeat saves the cell heartbeat to mesh_state KV and publishes it.
+// PublishHeartbeat saves the node heartbeat to mesh_state KV and publishes it.
 func (c *Client) PublishHeartbeat(hb protocol.Heartbeat) error {
 	if !c.Connected() {
 		return errors.New("nats disconnected")
@@ -519,7 +519,7 @@ func (c *Client) PublishHeartbeat(hb protocol.Heartbeat) error {
 	return c.nc.Publish(protocol.HeartbeatSubject(hb.Host), data)
 }
 
-// ListHeartbeats returns the latest heartbeat for every registered cell. With an error the list has those that could be
+// ListHeartbeats returns the latest heartbeat for every registered node. With an error the list has those that could be
 // read: enough to show, but whoever decides something must not take a host that is missing for one that does not exist.
 func (c *Client) ListHeartbeats() ([]protocol.Heartbeat, error) {
 	keys, err := BucketKeys(c.js, protocol.BucketState, "hb.*")

@@ -1,0 +1,41 @@
+[Unit]
+Description=rhizod Ambassador
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/rhizod ambassador -c /etc/rhizod/ambassador.yaml
+User=rhizod-ambassador
+Group=rhizod-ambassador
+Restart=always
+RestartSec=5
+UMask=0077
+StateDirectory=rhizod/ambassador
+# 0711: node_exporter can follow a link to the metrics file and can list nothing.
+StateDirectoryMode=0711
+WorkingDirectory=/var/lib/rhizod/ambassador
+EnvironmentFile=-/etc/rhizod/ambassador.env
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
