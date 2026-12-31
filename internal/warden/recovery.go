@@ -16,8 +16,8 @@ import (
 	"github.com/BluestemIS/rhizod/internal/authority"
 	"github.com/BluestemIS/rhizod/internal/durable"
 	"github.com/BluestemIS/rhizod/internal/journal"
+	"github.com/BluestemIS/rhizod/internal/probe"
 	"github.com/BluestemIS/rhizod/internal/protocol"
-	"github.com/BluestemIS/rhizod/internal/sensor"
 )
 
 // States of a recovery. The file of a guest exists from before its snapshot until its health is confirmed. While it
@@ -481,7 +481,7 @@ func (w *Warden) probeOK(ctx context.Context, instance string) (bool, string) {
 	if w.probe != nil {
 		err = w.probe(ctx, rawURL)
 	} else {
-		_, err = sensor.ProbeHTTP(ctx, rawURL, 3*time.Second)
+		_, err = probe.ProbeHTTP(ctx, rawURL, 3*time.Second)
 	}
 	w.mu.Lock()
 	w.recoveryProbeOK[instance] = err == nil

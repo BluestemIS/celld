@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/brain"
 	"github.com/BluestemIS/rhizod/internal/budget"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 )
@@ -28,7 +28,7 @@ func TestSkippedSessionIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	ledger := budget.Open(file)
-	svc := brain.Service{Allowed: []uint32{uint32(os.Getuid())}, Runner: brain.New(brain.Config{Gate: authority.New("ai", authority.Enforce), Budget: ledger, PiBin: pi, AgentHome: dir, FallbackModel: "m", MaxPerDay: 1}, nil)}
+	svc := ai.Service{Allowed: []uint32{uint32(os.Getuid())}, Runner: ai.New(ai.Config{Gate: authority.New("ai", authority.Enforce), Budget: ledger, PiBin: pi, AgentHome: dir, FallbackModel: "m", MaxPerDay: 1}, nil)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- svc.Serve(ctx, filepath.Join(dir, "s")) }()
@@ -45,7 +45,7 @@ func TestSkippedSessionIsReported(t *testing.T) {
 	// investigate starts sessions for one incident, each time with a new count of the node itself.
 	investigate := func(times int) {
 		for i := 0; i < times; i++ {
-			c.brain = brain.New(brain.Config{Gate: nc.Gate(), Budget: budget.Open(filepath.Join(t.TempDir(), "node")), Socket: filepath.Join(dir, "s")}, nil)
+			c.brain = ai.New(ai.Config{Gate: nc.Gate(), Budget: budget.Open(filepath.Join(t.TempDir(), "node")), Socket: filepath.Join(dir, "s")}, nil)
 			c.runBrainEscalation(context.Background(), u, protocol.NewIncidentID(), "failed")
 		}
 		_ = nc.Conn().Flush()
@@ -74,7 +74,7 @@ func TestSkippedSessionIsReported(t *testing.T) {
 	only("t2_failed", "error", "AI service: budget cannot be counted")
 
 	// The node cannot count either.
-	c.brain = brain.New(brain.Config{Gate: nc.Gate(), Budget: budget.Open(file), Socket: filepath.Join(dir, "s")}, nil)
+	c.brain = ai.New(ai.Config{Gate: nc.Gate(), Budget: budget.Open(file), Socket: filepath.Join(dir, "s")}, nil)
 	c.runBrainEscalation(context.Background(), u, protocol.NewIncidentID(), "failed")
 	only("t2_failed", "error", "damaged")
 

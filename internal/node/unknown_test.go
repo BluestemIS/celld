@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/probe"
 	"github.com/BluestemIS/rhizod/internal/protocol"
-	"github.com/BluestemIS/rhizod/internal/sensor"
 )
 
 // blindSys cannot read a state while broken. A slow unit answers some time after its restart.
@@ -27,7 +27,7 @@ type blindSys struct {
 
 func (s *blindSys) IsActive(ctx context.Context, unit string) (string, error) {
 	if s.broken.Load() {
-		return sensor.Unknown, errors.New("Failed to connect to bus")
+		return probe.Unknown, errors.New("Failed to connect to bus")
 	}
 	return s.stubSys.IsActive(ctx, unit)
 }
@@ -81,7 +81,7 @@ func TestUnreadStateChangesNothing(t *testing.T) {
 	sys.broken.Store(true)
 	for i := 1; i <= 5; i++ {
 		c.Tick(ctx)
-		if hb := beat(); hb.Healthy || hb.Units["app.service"] != sensor.Unknown {
+		if hb := beat(); hb.Healthy || hb.Units["app.service"] != probe.Unknown {
 			t.Errorf("look %d: %+v", i, hb)
 		}
 		want := good // one look is no reason for an alert

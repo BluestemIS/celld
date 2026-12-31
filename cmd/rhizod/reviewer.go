@@ -10,14 +10,14 @@ import (
 
 	"github.com/BluestemIS/rhizod/internal/durable"
 	"github.com/BluestemIS/rhizod/internal/gitops"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/opik"
 )
 
 type reviewerConfig struct {
 	Host        string              `yaml:"host"`
 	Hypervisor  string              `yaml:"hypervisor"`
-	NATS        nervous.Config      `yaml:"nats"`
+	NATS        mesh.Config         `yaml:"nats"`
 	Opik        opik.Config         `yaml:"opik,omitempty"`
 	MetricsFile string              `yaml:"metrics_file"`
 	Review      gitops.ReviewConfig `yaml:"review"`
@@ -39,7 +39,7 @@ func cmdReviewer(ctx context.Context, args []string) error {
 	if cfg.NATS.Name == "" {
 		cfg.NATS.Name = "rhizod-reviewer-" + cfg.Host
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}

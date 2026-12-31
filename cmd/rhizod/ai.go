@@ -6,19 +6,19 @@ import (
 	"flag"
 	"log"
 
-	"github.com/BluestemIS/rhizod/internal/brain"
+	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/budget"
 	"github.com/BluestemIS/rhizod/internal/opik"
 	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 type aiConfig struct {
-	Host        string       `yaml:"host"`
-	AllowedUIDs []uint32     `yaml:"allowed_uids"` // the user of the node
-	BudgetFile  string       `yaml:"budget_file"`  // the service counts for itself, whatever the node says
-	MetricsFile string       `yaml:"metrics_file"`
-	Opik        opik.Config  `yaml:"opik,omitempty"`
-	Brain       brain.Config `yaml:"brain"` // socket: where it listens
+	Host        string      `yaml:"host"`
+	AllowedUIDs []uint32    `yaml:"allowed_uids"` // the user of the node
+	BudgetFile  string      `yaml:"budget_file"`  // the service counts for itself, whatever the node says
+	MetricsFile string      `yaml:"metrics_file"`
+	Opik        opik.Config `yaml:"opik,omitempty"`
+	Brain       ai.Config   `yaml:"brain"` // socket: where it listens
 }
 
 // cmdAI runs the AI sessions of the node on this host. It needs a user of its own, which has the key of the model
@@ -38,7 +38,7 @@ func cmdAI(ctx context.Context, args []string) error {
 	}
 	socket := cfg.Brain.Socket
 	if socket == "" {
-		socket = brain.DefaultSocket
+		socket = ai.DefaultSocket
 	}
 	cfg.Brain.Socket = "" // the sessions run here
 	cfg.Brain.Gate, cfg.Brain.Budget = gate, budget.Open(cfg.BudgetFile)
@@ -49,6 +49,6 @@ func cmdAI(ctx context.Context, args []string) error {
 	go writeMetrics(ctx, cfg.MetricsFile, func() string {
 		return gate.Metrics() + cfg.Brain.Budget.Metrics(gate.Role()) + redact.Default.Metrics(gate.Role())
 	})
-	svc := brain.Service{Runner: brain.New(cfg.Brain, oc), Allowed: cfg.AllowedUIDs}
+	svc := ai.Service{Runner: ai.New(cfg.Brain, oc), Allowed: cfg.AllowedUIDs}
 	return svc.Serve(ctx, socket)
 }

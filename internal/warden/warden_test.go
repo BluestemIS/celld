@@ -27,7 +27,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/gitops"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/opik"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/warden"
@@ -357,16 +357,16 @@ func (e *testEnv) opikURL() string {
 	return strings.SplitN(e.dir, "\x00", 2)[1]
 }
 
-func (e *testEnv) connect(t *testing.T, host string) *nervous.Client {
+func (e *testEnv) connect(t *testing.T, host string) *mesh.Client {
 	return e.connectMode(t, host, authority.Enforce)
 }
-func (e *testEnv) connectMode(t *testing.T, host string, mode authority.Mode) *nervous.Client {
+func (e *testEnv) connectMode(t *testing.T, host string, mode authority.Mode) *mesh.Client {
 	t.Helper()
 	return e.connectAs(t, host, "warden", mode)
 }
-func (e *testEnv) connectAs(t *testing.T, host, role string, mode authority.Mode) *nervous.Client {
+func (e *testEnv) connectAs(t *testing.T, host, role string, mode authority.Mode) *mesh.Client {
 	t.Helper()
-	nc, err := nervous.Connect(nervous.Config{
+	nc, err := mesh.Connect(mesh.Config{
 		Gate:     authority.New(role, mode),
 		URL:      e.natsURL,
 		CertFile: e.certs[host][0],
@@ -400,7 +400,7 @@ func (e *testEnv) seal(t *testing.T, host, typ, subject string, body any) *nats.
 	return m
 }
 
-func publish(t *testing.T, nc *nervous.Client, m *nats.Msg) {
+func publish(t *testing.T, nc *mesh.Client, m *nats.Msg) {
 	t.Helper()
 	if err := nc.Conn().PublishMsg(m); err != nil {
 		t.Fatal(err)
@@ -410,7 +410,7 @@ func publish(t *testing.T, nc *nervous.Client, m *nats.Msg) {
 	}
 }
 
-func sendSnapshotReq(t *testing.T, nc *nervous.Client, env *testEnv, req warden.SnapshotRequest) warden.SnapshotGrant {
+func sendSnapshotReq(t *testing.T, nc *mesh.Client, env *testEnv, req warden.SnapshotRequest) warden.SnapshotGrant {
 	t.Helper()
 	ch := make(chan warden.SnapshotGrant, 1)
 	guard, err := envelope.NewGuard("test", "", env.trust)
@@ -442,7 +442,7 @@ func sendSnapshotReq(t *testing.T, nc *nervous.Client, env *testEnv, req warden.
 	}
 }
 
-func startWarden(t *testing.T, env *testEnv, nc *nervous.Client, cfg warden.Config, runner *fakeIncus) context.CancelFunc {
+func startWarden(t *testing.T, env *testEnv, nc *mesh.Client, cfg warden.Config, runner *fakeIncus) context.CancelFunc {
 	t.Helper()
 	cfg.Host = "hv2"
 	cfg.KeyFile = env.privKeys["hv2"]

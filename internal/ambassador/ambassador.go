@@ -16,7 +16,7 @@ import (
 
 	"github.com/BluestemIS/rhizod/internal/durable"
 	"github.com/BluestemIS/rhizod/internal/memory"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/nats-io/nats.go"
@@ -24,21 +24,21 @@ import (
 
 // Config configures the Mesh Ambassador notification coalescer.
 type Config struct {
-	Host              string         `yaml:"host"`
-	Hypervisor        string         `yaml:"hypervisor"`
-	NATS              nervous.Config `yaml:"nats"`
-	OpikUIURL         string         `yaml:"opik_ui_url"`
-	CoalesceWindowSec int            `yaml:"coalesce_window_sec"`
-	TerminalGraceSec  int            `yaml:"terminal_grace_sec"`
-	NtfyURL           string         `yaml:"ntfy_url"`
-	NtfyTopic         string         `yaml:"ntfy_topic"`
-	NtfyTokenEnv      string         `yaml:"ntfy_token_env"`
-	DigestLogFile     string         `yaml:"digest_log_file"`
-	MetricsFile       string         `yaml:"metrics_file"`
-	HeartbeatSec      int            `yaml:"heartbeat_sec"`
-	QdrantURL         string         `yaml:"qdrant_url"`
-	QdrantKeyFile     string         `yaml:"qdrant_key_file"` // a key that may only read is enough
-	QdrantCollection  string         `yaml:"qdrant_collection"`
+	Host              string      `yaml:"host"`
+	Hypervisor        string      `yaml:"hypervisor"`
+	NATS              mesh.Config `yaml:"nats"`
+	OpikUIURL         string      `yaml:"opik_ui_url"`
+	CoalesceWindowSec int         `yaml:"coalesce_window_sec"`
+	TerminalGraceSec  int         `yaml:"terminal_grace_sec"`
+	NtfyURL           string      `yaml:"ntfy_url"`
+	NtfyTopic         string      `yaml:"ntfy_topic"`
+	NtfyTokenEnv      string      `yaml:"ntfy_token_env"`
+	DigestLogFile     string      `yaml:"digest_log_file"`
+	MetricsFile       string      `yaml:"metrics_file"`
+	HeartbeatSec      int         `yaml:"heartbeat_sec"`
+	QdrantURL         string      `yaml:"qdrant_url"`
+	QdrantKeyFile     string      `yaml:"qdrant_key_file"` // a key that may only read is enough
+	QdrantCollection  string      `yaml:"qdrant_collection"`
 }
 
 func (c *Config) applyDefaults() {
@@ -129,7 +129,7 @@ type nodeSample struct {
 // and emits one structured digest per incident to DigestLogFile and (optionally) ntfy.
 type Ambassador struct {
 	cfg  Config
-	nc   *nervous.Client
+	nc   *mesh.Client
 	http *http.Client
 
 	mu              sync.Mutex
@@ -142,7 +142,7 @@ type Ambassador struct {
 }
 
 // New constructs an Ambassador daemon.
-func New(cfg Config, nc *nervous.Client) *Ambassador {
+func New(cfg Config, nc *mesh.Client) *Ambassador {
 	cfg.applyDefaults()
 	return &Ambassador{
 		cfg:          cfg,
@@ -774,6 +774,6 @@ func (a *Ambassador) flushMetrics() error {
 	}
 	role := a.nc.Gate().Role()
 	// Without the switch it cannot tell whether the mesh is paused, and reports that it is not.
-	b.WriteString(a.nc.Gate().Metrics() + nervous.ControlMetrics(role, a.nc.ControlUsable()) + redact.Default.Metrics(role))
+	b.WriteString(a.nc.Gate().Metrics() + mesh.ControlMetrics(role, a.nc.ControlUsable()) + redact.Default.Metrics(role))
 	return durable.Publish(a.cfg.MetricsFile, []byte(b.String()))
 }

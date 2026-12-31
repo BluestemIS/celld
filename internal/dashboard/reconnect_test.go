@@ -10,14 +10,14 @@ import (
 	"time"
 
 	"github.com/BluestemIS/rhizod/internal/broker"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 )
 
 // The dashboard gave up for good after two refusals by the same broker, for example while the rules were changed.
 func TestReconnectAfterRefusal(t *testing.T) {
-	soon, later := nervous.ReconnectWait, nervous.RefusedWait
-	nervous.ReconnectWait, nervous.RefusedWait = 10*time.Millisecond, 300*time.Millisecond
-	t.Cleanup(func() { nervous.ReconnectWait, nervous.RefusedWait = soon, later })
+	soon, later := mesh.ReconnectWait, mesh.RefusedWait
+	mesh.ReconnectWait, mesh.RefusedWait = 10*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { mesh.ReconnectWait, mesh.RefusedWait = soon, later })
 
 	dir := t.TempDir()
 	caKey, caCert, caPEM := mustSelfSignedCA(t)
@@ -48,7 +48,7 @@ func TestReconnectAfterRefusal(t *testing.T) {
 	}
 	t.Cleanup(b.Shutdown)
 
-	c := NewCollector(Config{NATS: nervous.Config{URL: "tls://" + addr, CertFile: cert, KeyFile: key, CAFile: ca, Name: "dash"}})
+	c := NewCollector(Config{NATS: mesh.Config{URL: "tls://" + addr, CertFile: cert, KeyFile: key, CAFile: ca, Name: "dash"}})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); c.runNATS(ctx) }()

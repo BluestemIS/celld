@@ -13,27 +13,27 @@ import (
 	"time"
 
 	"github.com/BluestemIS/rhizod/internal/durable"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/redact"
 )
 
 // Config configures the strictly read-only FreeBSD perimeter sensor.
 type Config struct {
-	Host               string         `yaml:"host"`
-	Hypervisor         string         `yaml:"hypervisor"`
-	NATS               nervous.Config `yaml:"nats"`
-	MetricsFile        string         `yaml:"metrics_file"`
-	PollIntervalSec    int            `yaml:"poll_interval_sec"`
-	SymptomCooldownSec int            `yaml:"symptom_cooldown_sec"`
-	CheckPF            bool           `yaml:"check_pf"`
-	PFStatusFile       string         `yaml:"pf_status_file"` // see ExecProbe
-	Services           []string       `yaml:"services"`
-	Interfaces         []string       `yaml:"interfaces"`
-	DNSServer          string         `yaml:"dns_server"`
-	DNSQueryName       string         `yaml:"dns_query_name"`
-	BlockLedgerFile    string         `yaml:"block_ledger_file,omitempty"`
-	ProtectedTargets   []string       `yaml:"protected_targets,omitempty"`
+	Host               string      `yaml:"host"`
+	Hypervisor         string      `yaml:"hypervisor"`
+	NATS               mesh.Config `yaml:"nats"`
+	MetricsFile        string      `yaml:"metrics_file"`
+	PollIntervalSec    int         `yaml:"poll_interval_sec"`
+	SymptomCooldownSec int         `yaml:"symptom_cooldown_sec"`
+	CheckPF            bool        `yaml:"check_pf"`
+	PFStatusFile       string      `yaml:"pf_status_file"` // see ExecProbe
+	Services           []string    `yaml:"services"`
+	Interfaces         []string    `yaml:"interfaces"`
+	DNSServer          string      `yaml:"dns_server"`
+	DNSQueryName       string      `yaml:"dns_query_name"`
+	BlockLedgerFile    string      `yaml:"block_ledger_file,omitempty"`
+	ProtectedTargets   []string    `yaml:"protected_targets,omitempty"`
 }
 
 func (c *Config) applyDefaults() {
@@ -69,7 +69,7 @@ type Snapshot struct {
 // Sensor executes read-only perimeter probes and reports health/symptoms over mTLS NATS.
 type Sensor struct {
 	cfg    Config
-	nc     *nervous.Client
+	nc     *mesh.Client
 	runner ProbeRunner
 	ledger *BlockLedger // nil when strictly read-only (block_ledger_file empty)
 
@@ -80,7 +80,7 @@ type Sensor struct {
 }
 
 // New creates a read-only perimeter Sensor.
-func New(cfg Config, nc *nervous.Client, runner ProbeRunner) *Sensor {
+func New(cfg Config, nc *mesh.Client, runner ProbeRunner) *Sensor {
 	cfg.applyDefaults()
 	if runner == nil {
 		runner = ExecProbe{PFStatusFile: cfg.PFStatusFile}
@@ -357,7 +357,7 @@ func (s *Sensor) flushMetrics(connected bool, snap Snapshot) error {
 	}
 	b.WriteString(s.nc.Gate().Metrics())
 	// The sensor changes nothing, but it tells the mesh whether its host is paused.
-	b.WriteString(nervous.ControlMetrics(s.nc.Gate().Role(), s.nc.ControlUsable()))
+	b.WriteString(mesh.ControlMetrics(s.nc.Gate().Role(), s.nc.ControlUsable()))
 	b.WriteString(redact.Default.Metrics(s.nc.Gate().Role()))
 	return durable.Publish(s.cfg.MetricsFile, []byte(b.String()))
 }

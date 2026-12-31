@@ -1,4 +1,4 @@
-package reflex
+package remedy
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/sensor"
+	"github.com/BluestemIS/rhizod/internal/probe"
 )
 
 type unit struct {
@@ -96,7 +96,7 @@ func TestVerifyWaitsForTheStart(t *testing.T) {
 	bad := errors.New("no bus")
 	u := &unit{state: func(age time.Duration) (string, error) {
 		if age < slow {
-			return sensor.Unknown, bad
+			return probe.Unknown, bad
 		}
 		return "active", nil
 	}}
@@ -104,7 +104,7 @@ func TestVerifyWaitsForTheStart(t *testing.T) {
 	if err := e.RestartAndVerify(context.Background(), "x.service", "", "", limit, false); err != nil || u.looks < 2 {
 		t.Errorf("%v after %d looks", err, u.looks)
 	}
-	u.state = func(time.Duration) (string, error) { return sensor.Unknown, bad }
+	u.state = func(time.Duration) (string, error) { return probe.Unknown, bad }
 	if err := e.RestartAndVerify(context.Background(), "x.service", "", "", limit, false); !errors.Is(err, ErrNotKnown) {
 		t.Errorf("got %v", err)
 	}

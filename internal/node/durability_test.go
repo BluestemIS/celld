@@ -21,14 +21,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/brain"
 	"github.com/BluestemIS/rhizod/internal/broker"
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/executor/exectest"
 	"github.com/BluestemIS/rhizod/internal/memory"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 )
@@ -74,12 +74,12 @@ func hands(t *testing.T, cfg Config, sys exectest.Units) exectest.Exec {
 }
 
 // testExec is the connection of the executor next to the last test node.
-var testExec *nervous.Client
+var testExec *mesh.Client
 
 // testSwitch is the pause switch of the last test node.
 var testSwitch *controltest.Switch
 
-func newDurabilityTestNode(t *testing.T, sys *stubSys, mode authority.Mode) (*Node, *nervous.Client, func() []map[string]any, <-chan protocol.AuditEvent) {
+func newDurabilityTestNode(t *testing.T, sys *stubSys, mode authority.Mode) (*Node, *mesh.Client, func() []map[string]any, <-chan protocol.AuditEvent) {
 	t.Helper()
 	dir := t.TempDir()
 	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -132,7 +132,7 @@ tls {
 
 	sw := controltest.New(t)
 	testSwitch = sw
-	nc, err := nervous.Connect(nervous.Config{
+	nc, err := mesh.Connect(mesh.Config{
 		Control: sw.Host(),
 		Gate:    authority.New("serve", mode),
 		URL:     srv.ClientURL(), CertFile: dc, KeyFile: dk, CAFile: caFile, Name: "node1"})
@@ -141,7 +141,7 @@ tls {
 	}
 	t.Cleanup(nc.Close)
 	sw.Start(t, nc)
-	testExec, err = nervous.Connect(nervous.Config{Control: sw.Host(), Gate: authority.New("execd", authority.Enforce), URL: srv.ClientURL(), CertFile: dc, KeyFile: dk, CAFile: caFile, Name: "execd"})
+	testExec, err = mesh.Connect(mesh.Config{Control: sw.Host(), Gate: authority.New("execd", authority.Enforce), URL: srv.ClientURL(), CertFile: dc, KeyFile: dk, CAFile: caFile, Name: "execd"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestErrorVerdictDoesNotStoreAntibody(t *testing.T) {
 		EmbedModel: "test",
 		VectorSize: 3,
 	})
-	c.brain = brain.New(brain.Config{
+	c.brain = ai.New(ai.Config{
 		Budget:       c.budget,
 		Gate:         c.nc.Gate(),
 		Enabled:      true,

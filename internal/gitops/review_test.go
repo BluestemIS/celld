@@ -23,7 +23,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/executor/exectest"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
@@ -53,7 +53,7 @@ type flow struct {
 	keys                        map[string]ed25519.PrivateKey
 	files                       map[string]string // of the keys
 	trust                       *TrustStore
-	nc                          map[string]*nervous.Client // by role
+	nc                          map[string]*mesh.Client // by role
 	steward                     *Steward
 	reviewer                    *Reviewer
 	conv                        *Converger
@@ -64,7 +64,7 @@ type flow struct {
 
 func newFlow(t *testing.T, sc StewardConfig, rc ReviewConfig) *flow {
 	t.Helper()
-	f := &flow{dir: t.TempDir(), keys: map[string]ed25519.PrivateKey{}, files: map[string]string{}, nc: map[string]*nervous.Client{}, results: make(chan ProposalResult, 99)}
+	f := &flow{dir: t.TempDir(), keys: map[string]ed25519.PrivateKey{}, files: map[string]string{}, nc: map[string]*mesh.Client{}, results: make(chan ProposalResult, 99)}
 	f.repo, f.local, f.trustFile = initTestRepo(t, f.dir), filepath.Join(f.dir, "db.conf"), filepath.Join(f.dir, "trusted.yaml")
 	url, ca, certs, stop := setupMTLSBroker(t, []string{"broker", "mgmt1", "node1", "node3"})
 	t.Cleanup(stop)
@@ -91,7 +91,7 @@ func newFlow(t *testing.T, sc StewardConfig, rc ReviewConfig) *flow {
 	}
 	sw := controltest.New(t)
 	for role, h := range map[string]string{"steward": "mgmt1", "reviewer": "node3", "serve": "node1", "execd": "node1"} {
-		nc, err := nervous.Connect(nervous.Config{Gate: authority.New(role, authority.Enforce), URL: url, CAFile: ca, CertFile: certs[h][0], KeyFile: certs[h][1], Name: role, Control: sw.Host()})
+		nc, err := mesh.Connect(mesh.Config{Gate: authority.New(role, authority.Enforce), URL: url, CAFile: ca, CertFile: certs[h][0], KeyFile: certs[h][1], Name: role, Control: sw.Host()})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -37,7 +37,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/hyper"
 	"github.com/BluestemIS/rhizod/internal/journal"
 	"github.com/BluestemIS/rhizod/internal/lease"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
@@ -156,11 +156,11 @@ type Config struct {
 	AllowFiles          []FilePolicy `yaml:"allow_files,omitempty"`
 	RequirePeerApproval bool         `yaml:"require_peer_approval,omitempty"` // the reviewer must have signed the files too
 	// DenyUnits (prefixes) and DenyPaths (directories or files) add to what no request may touch. They win over allow_*.
-	DenyUnits     []string       `yaml:"deny_units,omitempty"`
-	DenyPaths     []string       `yaml:"deny_paths,omitempty"`
-	RedactMarkers []string       `yaml:"redact_markers,omitempty"`
-	SelfUpdate    *UpdatePolicy  `yaml:"self_update,omitempty"` // without it, this host does not update itself
-	NATS          nervous.Config `yaml:"nats,omitempty"`
+	DenyUnits     []string      `yaml:"deny_units,omitempty"`
+	DenyPaths     []string      `yaml:"deny_paths,omitempty"`
+	RedactMarkers []string      `yaml:"redact_markers,omitempty"`
+	SelfUpdate    *UpdatePolicy `yaml:"self_update,omitempty"` // without it, this host does not update itself
+	NATS          mesh.Config   `yaml:"nats,omitempty"`
 }
 
 // UpdatePolicy allows the updates of the host, in a window of the local day.
@@ -221,7 +221,7 @@ type Response struct {
 	DurationMS int64  `json:"duration_ms"`
 }
 
-// PauseChecker verifies leader-backed pause and quorum state (satisfied by *nervous.Client).
+// PauseChecker verifies leader-backed pause and quorum state (satisfied by *mesh.Client).
 type PauseChecker interface {
 	IsPaused(ctx context.Context, host string) (bool, string, error)
 }
@@ -354,7 +354,7 @@ func NewServer(cfg Config, deps Deps) (*Server, error) {
 	}, nil
 }
 
-// Mesh is what the executor needs of its connection. *nervous.Client is one.
+// Mesh is what the executor needs of its connection. *mesh.Client is one.
 type Mesh interface {
 	PauseChecker
 	lease.Store
@@ -990,7 +990,7 @@ func (s *Server) Metrics() string {
 		if s.mesh.Connected() {
 			connected = 1
 		}
-		b.WriteString(nervous.ControlMetrics(s.deps.Gate.Role(), s.mesh.ControlUsable()))
+		b.WriteString(mesh.ControlMetrics(s.deps.Gate.Role(), s.mesh.ControlUsable()))
 	}
 	fmt.Fprintf(&b, "# HELP rhizod_execd_nats_connected 1 when the executor is connected to the mesh. Without it, it refuses every change.\n# TYPE rhizod_execd_nats_connected gauge\nrhizod_execd_nats_connected %d\n", connected)
 	b.WriteString(strings.Join(lines, ""))

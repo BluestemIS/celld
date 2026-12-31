@@ -11,7 +11,7 @@ import (
 
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/executor"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nuid"
@@ -36,7 +36,7 @@ type PullConfig struct {
 type Converger struct {
 	host       string
 	cfg        PullConfig
-	nc         *nervous.Client
+	nc         *mesh.Client
 	sign       *envelope.Signer
 	guard      *envelope.Guard
 	hands      executor.Hands
@@ -45,7 +45,7 @@ type Converger struct {
 }
 
 // NewConverger creates a Pull-GitOps Converger. It asks with sign and takes only answers that guard accepts.
-func NewConverger(host string, cfg PullConfig, nc *nervous.Client, sign *envelope.Signer, guard *envelope.Guard, hands executor.Caller) *Converger {
+func NewConverger(host string, cfg PullConfig, nc *mesh.Client, sign *envelope.Signer, guard *envelope.Guard, hands executor.Caller) *Converger {
 	if cfg.IntervalSec <= 0 {
 		cfg.IntervalSec = 60
 	}

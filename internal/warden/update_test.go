@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/node"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/executor/exectest"
+	"github.com/BluestemIS/rhizod/internal/node"
 	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
 

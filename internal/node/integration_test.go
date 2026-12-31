@@ -20,12 +20,12 @@ import (
 
 	"github.com/BluestemIS/rhizod/internal/authority"
 	"github.com/BluestemIS/rhizod/internal/broker"
-	"github.com/BluestemIS/rhizod/internal/node"
 	"github.com/BluestemIS/rhizod/internal/control"
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/executor/exectest"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
+	"github.com/BluestemIS/rhizod/internal/node"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 )
@@ -278,9 +278,9 @@ func TestMeshIntegration(t *testing.T) {
 
 	url := srv.ClientURL()
 	sw := controltest.New(t)
-	connect := func(cn string) *nervous.Client {
+	connect := func(cn string) *mesh.Client {
 		t.Helper()
-		c, err := nervous.Connect(nervous.Config{
+		c, err := mesh.Connect(mesh.Config{
 			Gate:     authority.New("serve", authority.Enforce),
 			URL:      url,
 			CertFile: p.certs[cn][0],
@@ -344,15 +344,15 @@ func TestMeshIntegration(t *testing.T) {
 	node1Sys.setState("demo-db.service", "active")
 	node3Sys.setState("demo-app.service", "active")
 
-	execConn := func(cn string) *nervous.Client {
-		c, err := nervous.Connect(nervous.Config{Gate: authority.New("execd", authority.Enforce), URL: url, CertFile: p.certs[cn][0], KeyFile: p.certs[cn][1], CAFile: p.caFile, Name: "execd-" + cn, Control: sw.Host()})
+	execConn := func(cn string) *mesh.Client {
+		c, err := mesh.Connect(mesh.Config{Gate: authority.New("execd", authority.Enforce), URL: url, CertFile: p.certs[cn][0], KeyFile: p.certs[cn][1], CAFile: p.caFile, Name: "execd-" + cn, Control: sw.Host()})
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(c.Close)
 		return c
 	}
-	hands := func(host, hv, unit, budget string, nc *nervous.Client, sys *fakeSystemd) executor.Caller {
+	hands := func(host, hv, unit, budget string, nc *mesh.Client, sys *fakeSystemd) executor.Caller {
 		return exectest.Start(t, executor.Config{Host: host, Hypervisor: hv, BudgetFile: filepath.Join(dir, budget), CooldownSec: 1, MaxPerHour: 20,
 			AllowUnits: []executor.UnitPolicy{{Name: unit}}}, nc, sys, nil)
 	}

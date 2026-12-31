@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/brain"
 	"github.com/BluestemIS/rhizod/internal/budget"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/journal"
@@ -43,7 +43,7 @@ func TestNoHandsNoChange(t *testing.T) {
 		c = New(c.cfg, nc, sys, answer)
 		dir := t.TempDir()
 		t.Setenv("OPENROUTER_API_KEY", "test")
-		c.brain = brain.New(brain.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: "/bin/false", AgentHome: dir, FallbackProvider: "openrouter", FallbackModel: "m"}, nil)
+		c.brain = ai.New(ai.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: "/bin/false", AgentHome: dir, FallbackProvider: "openrouter", FallbackModel: "m"}, nil)
 		c.Tick(context.Background())
 		c.Tick(context.Background())
 		waitAudit(t, audits, event)
@@ -110,7 +110,7 @@ func TestRestartAfterRepair(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("OPENROUTER_API_KEY", "test")
-	c.brain = brain.New(brain.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackProvider: "openrouter", FallbackModel: "m", TimeoutSec: 10}, nil)
+	c.brain = ai.New(ai.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackProvider: "openrouter", FallbackModel: "m", TimeoutSec: 10}, nil)
 	c.Tick(context.Background())
 	waitAudit(t, audits, "t2_fixed")
 	if sys.state != "active" {

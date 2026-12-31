@@ -13,7 +13,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/control"
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
 	"github.com/BluestemIS/rhizod/internal/lease"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
@@ -24,20 +24,20 @@ func TestRestoredBrokerDoesNotRelease(t *testing.T) {
 	conf := writeNATSConf(t, dir, p)
 	sw := controltest.New(t)
 	host := sw.Host()
-	open := func(cfg control.Config) (*broker.Server, *nervous.Client) {
+	open := func(cfg control.Config) (*broker.Server, *mesh.Client) {
 		t.Helper()
 		s, err := broker.Start(conf)
 		if err != nil {
 			t.Fatal(err)
 		}
-		c, err := nervous.Connect(nervous.Config{Gate: authority.New("execd", authority.Enforce), URL: s.ClientURL(), CertFile: p.certs["mgmt1.mesh.example"][0],
+		c, err := mesh.Connect(mesh.Config{Gate: authority.New("execd", authority.Enforce), URL: s.ClientURL(), CertFile: p.certs["mgmt1.mesh.example"][0],
 			KeyFile: p.certs["mgmt1.mesh.example"][1], CAFile: p.caFile, Name: "mgmt1", Control: cfg})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return s, c
 	}
-	want := func(c *nervous.Client, paused bool, reason string) {
+	want := func(c *mesh.Client, paused bool, reason string) {
 		t.Helper()
 		got, why, err := c.IsPaused(context.Background(), "node1")
 		if got != paused || !strings.Contains(why, reason) {
@@ -118,13 +118,13 @@ func TestRestoredBrokerDoesNotRestoreOldLease(t *testing.T) {
 	fenceDir := filepath.Join(dir, "fence")
 	const shortTTL = 120 * time.Millisecond
 
-	open := func() (*broker.Server, *nervous.Client) {
+	open := func() (*broker.Server, *mesh.Client) {
 		t.Helper()
 		s, err := broker.Start(conf)
 		if err != nil {
 			t.Fatal(err)
 		}
-		c, err := nervous.Connect(nervous.Config{
+		c, err := mesh.Connect(mesh.Config{
 			Gate:     authority.New("execd", authority.Enforce),
 			URL:      s.ClientURL(),
 			CertFile: p.certs["node1.mesh.example"][0],

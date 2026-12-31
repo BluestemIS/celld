@@ -17,7 +17,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/authority"
 	"github.com/BluestemIS/rhizod/internal/budget"
 	"github.com/BluestemIS/rhizod/internal/envelope"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/opik"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/redact"
@@ -50,7 +50,7 @@ type Reviewer struct {
 	host       string
 	hypervisor string
 	cfg        ReviewConfig
-	nc         *nervous.Client
+	nc         *mesh.Client
 	oc         *opik.Client
 	priv       ed25519.PrivateKey
 	trust      *TrustStore
@@ -71,7 +71,7 @@ var (
 const defaultReviewSeen = "/var/lib/rhizod/review/seen.log"
 
 // ReviewerMetrics gives the metrics of a reviewer in every mode. r is nil unless it may review.
-func ReviewerMetrics(cfg ReviewConfig, nc *nervous.Client, r *Reviewer) func() string {
+func ReviewerMetrics(cfg ReviewConfig, nc *mesh.Client, r *Reviewer) func() string {
 	if cfg.SeenFile == "" {
 		cfg.SeenFile = defaultReviewSeen
 	}
@@ -80,7 +80,7 @@ func ReviewerMetrics(cfg ReviewConfig, nc *nervous.Client, r *Reviewer) func() s
 }
 
 // NewReviewer constructs a Reviewer. It gives nil if the authority does not allow reviews.
-func NewReviewer(host, hypervisor string, cfg ReviewConfig, nc *nervous.Client, oc *opik.Client) (*Reviewer, error) {
+func NewReviewer(host, hypervisor string, cfg ReviewConfig, nc *mesh.Client, oc *opik.Client) (*Reviewer, error) {
 	if !nc.Gate().Allow("review", host) {
 		return nil, nil
 	}

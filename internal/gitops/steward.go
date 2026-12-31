@@ -22,7 +22,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/durable"
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/guard"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/opik"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/redact"
@@ -31,14 +31,14 @@ import (
 
 // StewardConfig configures the deterministic Policy Gate & Git Steward daemon.
 type StewardConfig struct {
-	Host            string         `yaml:"host"`
-	NATS            nervous.Config `yaml:"nats"`
-	Opik            opik.Config    `yaml:"opik,omitempty"`
-	KeyFile         string         `yaml:"key_file"`
-	TrustedKeysFile string         `yaml:"trusted_keys_file"`
-	RepoDir         string         `yaml:"repo_dir"`
-	SeenFile        string         `yaml:"seen_file"` // messages already used
-	MetricsFile     string         `yaml:"metrics_file,omitempty"`
+	Host            string      `yaml:"host"`
+	NATS            mesh.Config `yaml:"nats"`
+	Opik            opik.Config `yaml:"opik,omitempty"`
+	KeyFile         string      `yaml:"key_file"`
+	TrustedKeysFile string      `yaml:"trusted_keys_file"`
+	RepoDir         string      `yaml:"repo_dir"`
+	SeenFile        string      `yaml:"seen_file"` // messages already used
+	MetricsFile     string      `yaml:"metrics_file,omitempty"`
 	// ProtectedPaths of the repository that no proposal may change, besides the built-in ones.
 	ProtectedPaths []string `yaml:"protected_paths,omitempty"`
 
@@ -67,7 +67,7 @@ type peerPair struct {
 type Steward struct {
 	gate  *authority.Gate
 	cfg   StewardConfig
-	nc    *nervous.Client
+	nc    *mesh.Client
 	oc    *opik.Client
 	priv  ed25519.PrivateKey
 	trust *TrustStore
@@ -85,7 +85,7 @@ type Steward struct {
 }
 
 // NewSteward loads keys/trust store and initializes a Steward.
-func NewSteward(cfg StewardConfig, nc *nervous.Client, oc *opik.Client) (*Steward, error) {
+func NewSteward(cfg StewardConfig, nc *mesh.Client, oc *opik.Client) (*Steward, error) {
 	if err := guard.Protect(cfg.ProtectedPaths...); err != nil {
 		return nil, err
 	}
@@ -226,13 +226,13 @@ func (s *Steward) Metrics() string {
 }
 
 // roleMetrics is what the Steward and the reviewer report in the same way.
-func roleMetrics(nc *nervous.Client, files *Setup, guard *envelope.Guard) string {
+func roleMetrics(nc *mesh.Client, files *Setup, guard *envelope.Guard) string {
 	role, connected := nc.Gate().Role(), 0
 	if nc.Connected() {
 		connected = 1
 	}
 	return fmt.Sprintf("# HELP rhizod_%[1]s_nats_connected 1 when connected to the mesh.\n# TYPE rhizod_%[1]s_nats_connected gauge\nrhizod_%[1]s_nats_connected %[2]d\n", role, connected) +
-		nc.Gate().Metrics() + nervous.ControlMetrics(role, nc.ControlUsable()) + files.Metrics(role, time.Now()) +
+		nc.Gate().Metrics() + mesh.ControlMetrics(role, nc.ControlUsable()) + files.Metrics(role, time.Now()) +
 		envelope.Metrics(guard) + redact.Default.Metrics(role)
 }
 

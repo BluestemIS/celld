@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BluestemIS/rhizod/internal/sensor"
+	"github.com/BluestemIS/rhizod/internal/probe"
 )
 
 // Guest is an instance of this hypervisor.
@@ -85,7 +85,7 @@ type System struct {
 
 // NewSystem reads this machine. backup is the unit that copies its guests, or empty.
 func NewSystem(backup string) *System {
-	return &System{backup: backup, run: run, get: get, failed: sensor.ExecSystemd{}.FailedUnits}
+	return &System{backup: backup, run: run, get: get, failed: probe.ExecSystemd{}.FailedUnits}
 }
 
 func run(ctx context.Context, argv ...string) (string, error) {

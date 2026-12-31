@@ -4,20 +4,20 @@ import (
 	"os"
 	"strings"
 
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 )
 
 // Config configures the strictly read-only rhizodash web dashboard server.
 type Config struct {
-	ListenAddr       string         `yaml:"listen_addr"`
-	NATS             nervous.Config `yaml:"nats"`
-	PrometheusURL    string         `yaml:"prometheus_url"`
-	QdrantURL        string         `yaml:"qdrant_url"`
-	QdrantKeyFile    string         `yaml:"qdrant_key_file"` // a key that may only read is enough
-	QdrantKey        string         `yaml:"-"`               // the key itself, only from the environment of a container
-	QdrantCollection string         `yaml:"qdrant_collection"`
-	OpikUIURL        string         `yaml:"opik_ui_url"`
-	GrafanaURL       string         `yaml:"grafana_url"`
+	ListenAddr       string      `yaml:"listen_addr"`
+	NATS             mesh.Config `yaml:"nats"`
+	PrometheusURL    string      `yaml:"prometheus_url"`
+	QdrantURL        string      `yaml:"qdrant_url"`
+	QdrantKeyFile    string      `yaml:"qdrant_key_file"` // a key that may only read is enough
+	QdrantKey        string      `yaml:"-"`               // the key itself, only from the environment of a container
+	QdrantCollection string      `yaml:"qdrant_collection"`
+	OpikUIURL        string      `yaml:"opik_ui_url"`
+	GrafanaURL       string      `yaml:"grafana_url"`
 	// Brokers (server names, such as rhizod-node1) and Hypervisors stay in the topology while they are away.
 	Brokers     []string `yaml:"brokers"`
 	Hypervisors []string `yaml:"hypervisors"`

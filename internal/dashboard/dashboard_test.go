@@ -24,7 +24,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/broker"
 	"github.com/BluestemIS/rhizod/internal/control"
 	"github.com/BluestemIS/rhizod/internal/gitops"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 )
@@ -337,7 +337,7 @@ authorization {
 	}
 	defer b.Shutdown()
 
-	adm, err := nervous.Connect(nervous.Config{
+	adm, err := mesh.Connect(mesh.Config{
 		URL:      b.ClientURL(),
 		CertFile: admCert,
 		KeyFile:  admKey,
@@ -366,7 +366,7 @@ authorization {
 
 	// Start read-only collector with rhizodash.mesh.example cert.
 	c := NewCollector(Config{
-		NATS: nervous.Config{
+		NATS: mesh.Config{
 			URL:      b.ClientURL(),
 			CertFile: roCert,
 			KeyFile:  roKey,

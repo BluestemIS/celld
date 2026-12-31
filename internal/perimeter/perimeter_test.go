@@ -22,7 +22,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/broker"
 	"github.com/BluestemIS/rhizod/internal/control"
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/perimeter"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
@@ -156,9 +156,9 @@ authorization {
 	return srv.ClientURL(), caFile, certs
 }
 
-func connectAs(t *testing.T, url, caFile string, cert [2]string, name string) *nervous.Client {
+func connectAs(t *testing.T, url, caFile string, cert [2]string, name string) *mesh.Client {
 	t.Helper()
-	nc, err := nervous.Connect(nervous.Config{URL: url, CertFile: cert[0], KeyFile: cert[1], CAFile: caFile, Name: name})
+	nc, err := mesh.Connect(mesh.Config{URL: url, CertFile: cert[0], KeyFile: cert[1], CAFile: caFile, Name: name})
 	if err != nil {
 		t.Fatalf("connect %s: %v", name, err)
 	}
@@ -234,7 +234,7 @@ func TestPerimeterReportsThePauseSwitch(t *testing.T) {
 	bad.KeysFile += ".none"
 	for want, sw := range map[string]control.Config{"1": good, "0": bad} {
 		cert, file := certs["firewall.mesh.example"], filepath.Join(t.TempDir(), "p.prom")
-		nc, err := nervous.Connect(nervous.Config{Gate: authority.New("perimeter", authority.Observe), URL: url, CertFile: cert[0], KeyFile: cert[1], CAFile: caFile, Control: sw})
+		nc, err := mesh.Connect(mesh.Config{Gate: authority.New("perimeter", authority.Observe), URL: url, CertFile: cert[0], KeyFile: cert[1], CAFile: caFile, Control: sw})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +306,7 @@ func TestPerimeterStrictReadOnlyNATSACL(t *testing.T) {
 	// Use an enforcing test caller to exercise the actual broker ACL even
 	// though the perimeter role also denies these writes locally.
 	cert := certs["firewall.mesh.example"]
-	fwNC, err := nervous.Connect(nervous.Config{
+	fwNC, err := mesh.Connect(mesh.Config{
 		Gate: authority.New("serve", authority.Enforce),
 		URL:  url, CAFile: caFile, CertFile: cert[0], KeyFile: cert[1], Name: "firewall"})
 	if err != nil {

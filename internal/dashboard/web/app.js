@@ -249,24 +249,24 @@
     $("#ev-rate-meta").textContent = `${evSum} events · ${s.counts?.events_buffered || 0} buffered`;
     renderSparkline($("#spark-events"), evPts, "var(--ember)", "rgba(242,116,53,0.14)", 4);
 
-    // Col 2: Fleet Vitality & Immunity
+    // Col 2: Mesh Health & Memory
     const hNodes = s.counts?.healthy_nodes || 0;
     const tNodes = s.counts?.total_nodes || 0;
     const nodesEl = $("#nodes-fig");
     nodesEl.innerHTML = `${hNodes}<small>/${tNodes || "–"}</small>`;
     nodesEl.className = "hero-fig " + (tNodes > 0 && hNodes === tNodes ? "ok" : hNodes > 0 ? "warn" : "err");
 
-    const maxAge = (s.nodes || []).reduce((m, c) => Math.max(m, c.age_seconds || 0), 0);
+    const maxAge = (s.nodes || []).reduce((m, n) => Math.max(m, n.age_seconds || 0), 0);
     $("#oldest-hb").textContent = tNodes ? `oldest hb: ${fmtAge(maxAge)}` : "oldest hb: —";
     const abV = s.counts?.antibodies_verified || 0;
     const abP = s.counts?.antibodies_provisional || 0;
     const abR = s.counts?.antibodies_relapsed || 0;
     const abL = s.counts?.antibodies_legacy || 0;
     const abTot = s.counts?.antibodies_total || 0;
-    $("#ab-summary").textContent = `antibodies: ${abTot} (${abV} verified${abR ? `, ${abR} relapsed` : ""})`;
+    $("#ab-summary").textContent = `fixes: ${abTot} (${abV} verified${abR ? `, ${abR} relapsed` : ""})`;
 
     const healthyCount = hNodes;
-    const inhCount = (s.nodes || []).filter((c) => c.active_inhibit && c.healthy).length;
+    const inhCount = (s.nodes || []).filter((n) => n.active_inhibit && n.healthy).length;
     const degCount = Math.max(0, tNodes - healthyCount);
     const ociTotal = (s.wardens || []).reduce((n, w) => n + (w.oci_apps?.length || 0), 0);
     const segTot = Math.max(1, healthyCount + degCount + ociTotal);
@@ -278,7 +278,7 @@
     `;
     $("#domain-legend").innerHTML = `
       <span><i class="sw ok"></i> Nodes <b>${hNodes}/${tNodes}</b></span>
-      <span><i class="sw violet"></i> Verified Ab <b>${abV}</b></span>
+      <span><i class="sw violet"></i> Verified Fixes <b>${abV}</b></span>
       <span><i class="sw info"></i> Legacy/Prov <b>${abL + abP}</b></span>
       <span><i class="sw err"></i> Relapsed <b>${abR}</b></span>
     `;
@@ -305,7 +305,7 @@
   }
 
   function renderTopology(s) {
-    const nodes = new Map((s.nodes || []).map((c) => [c.host, c]));
+    const nodes = new Map((s.nodes || []).map((n) => [n.host, n]));
     const wardens = new Map((s.wardens || []).map((w) => [w.host, w]));
     const quorum = s.quorum || {};
     const replicas = new Map((quorum.replicas || []).map((r) => [r.name, r]));
@@ -330,8 +330,8 @@
     // Keep the scroll container in place across snapshots as each domain grows.
     const domains = new Set([...(s.expected?.hypervisors || []), ...wardens.keys()]);
     const guests = new Map();
-    for (const c of nodes.values()) {
-      if (domains.has(c.hypervisor) && c.host !== c.hypervisor) guests.set(c.host, c.hypervisor);
+    for (const n of nodes.values()) {
+      if (domains.has(n.hypervisor) && n.host !== n.hypervisor) guests.set(n.host, n.hypervisor);
     }
     $("#topo-domains").innerHTML = Array.from(domains, (host) => {
       const w = wardens.get(host);
@@ -341,9 +341,9 @@
       const guestNodes = [];
       for (const [name, parent] of guests) {
         if (parent !== host) continue;
-        const c = nodes.get(name);
-        const status = c ? `${c.healthy ? "healthy" : "degraded"} · hb ${fmtAge(c.age_seconds)}` : "no hb";
-        guestNodes.push(topoNode(name, name, nodeTone(c), `${name} Node · ${status}`));
+        const n = nodes.get(name);
+        const status = n ? `${n.healthy ? "healthy" : "degraded"} · hb ${fmtAge(n.age_seconds)}` : "no hb";
+        guestNodes.push(topoNode(name, name, nodeTone(n), `${name} Node · ${status}`));
       }
       const apps = (w?.oci_apps || []).map((o) =>
         topoNode(host, o.name, o.running && o.healthy ? "violet" : "err",
@@ -363,10 +363,10 @@
       : "Perimeter metrics unavailable";
     const brokerHosts = new Set([...peers].map((name) => name.replace(/^rhizod-/, "")));
     const extras = [];
-    for (const c of [...nodes.values()].sort((a, b) => a.host.localeCompare(b.host))) {
-      if (c.host === "firewall" || domains.has(c.host) || guests.has(c.host) || brokerHosts.has(c.host)) continue;
-      const status = `${c.healthy ? "healthy" : "degraded"} · hb ${fmtAge(c.age_seconds)}`;
-      extras.push(topoNode(c.host, c.host, nodeTone(c), `${c.host} (${c.hypervisor || "external"} RO) · ${status}`));
+    for (const n of [...nodes.values()].sort((a, b) => a.host.localeCompare(b.host))) {
+      if (n.host === "firewall" || domains.has(n.host) || guests.has(n.host) || brokerHosts.has(n.host)) continue;
+      const status = `${n.healthy ? "healthy" : "degraded"} · hb ${fmtAge(n.age_seconds)}`;
+      extras.push(topoNode(n.host, n.host, nodeTone(n), `${n.host} (${n.hypervisor || "external"} RO) · ${status}`));
     }
     $("#topo-firewall").innerHTML = [
       topoNode("firewall", "firewall", fwOK ? "ok" : "warn", `firewall (FreeBSD RO) · ${details}`),
@@ -400,7 +400,7 @@
   }
 
   function renderNodesPane(s) {
-    const rows = (s.nodes || []).filter((c) => !hostFilter || c.host === hostFilter);
+    const rows = (s.nodes || []).filter((n) => !hostFilter || n.host === hostFilter);
     if (!rows.length) {
       $("#pane-nodes").innerHTML = `<div class="pane-empty">${s.nats_connected ? "No matching nodes reporting heartbeats." : "Waiting for NATS mTLS connection to list node heartbeats."}</div>`;
       return;
@@ -408,31 +408,31 @@
     $("#pane-nodes").innerHTML = `
       <table class="data-table">
         <thead><tr><th>Node</th><th>Hypervisor</th><th>Health</th><th class="num">HB Age</th><th>Watched Units / Info</th><th>Flags</th></tr></thead>
-        <tbody>${rows.map((c) => {
-          const unitTags = (c.watched_units || []).map((u) =>
+        <tbody>${rows.map((n) => {
+          const unitTags = (n.watched_units || []).map((u) =>
             `<span class="badge ${u.healthy ? "ok" : "err"}">${esc(u.unit)}</span>`).join(" ");
-          const appTags = (c.apps || []).map((a) =>
+          const appTags = (n.apps || []).map((a) =>
             `<span class="badge ${a.healthy ? "ok" : "err"}">app:${esc(a.app)}</span>`).join(" ");
           const allTags = [unitTags, appTags].filter(Boolean).join(" ");
-          const kvUnits = !allTags && c.units ? Object.entries(c.units).map(([k, v]) =>
+          const kvUnits = !allTags && n.units ? Object.entries(n.units).map(([k, v]) =>
             `<span class="badge muted">${esc(k)}=${esc(v)}</span>`).join(" ") : "";
           const flags = [];
-          if (c.safe_island) flags.push(`<span class="badge err">SAFE ISLAND</span>`);
-          if (c.paused) flags.push(`<span class="badge err">PAUSED</span>`);
-          if (c.active_inhibit) flags.push(`<span class="badge warn">INHIBITING</span>`);
-          if (c.active_healing) flags.push(`<span class="badge ember">HEALING</span>`);
-          if (c.nats_connected === false) flags.push(`<span class="badge err">NATS DOWN</span>`);
-          if (c.care && c.care.decision === "update") flags.push(`<span class="badge warn">UPDATE: ${esc(c.care.updates)}</span>`);
-          if (c.care && c.care.decision === "hold") flags.push(`<span class="badge muted">HOLD</span>`);
-          if (c.update_result) {
-            const cls = c.update_result === "ok" ? "ok" : (c.update_result === "failed" || c.update_result === "unhealthy") ? "err" : "warn";
-            flags.push(`<span class="badge ${cls}">UPD ${esc(c.update_result)}</span>`);
+          if (n.safe_island) flags.push(`<span class="badge err">SAFE ISLAND</span>`);
+          if (n.paused) flags.push(`<span class="badge err">PAUSED</span>`);
+          if (n.active_inhibit) flags.push(`<span class="badge warn">INHIBITING</span>`);
+          if (n.active_healing) flags.push(`<span class="badge ember">RECOVERING</span>`);
+          if (n.nats_connected === false) flags.push(`<span class="badge err">NATS DOWN</span>`);
+          if (n.care && n.care.decision === "update") flags.push(`<span class="badge warn">UPDATE: ${esc(n.care.updates)}</span>`);
+          if (n.care && n.care.decision === "hold") flags.push(`<span class="badge muted">HOLD</span>`);
+          if (n.update_result) {
+            const cls = n.update_result === "ok" ? "ok" : (n.update_result === "failed" || n.update_result === "unhealthy") ? "err" : "warn";
+            flags.push(`<span class="badge ${cls}">UPD ${esc(n.update_result)}</span>`);
           }
-          return `<tr class="clickable" data-node="${esc(c.host)}">
-            <td class="mono"><b>${esc(c.host)}</b></td>
-            <td class="mono c-muted">${esc(c.hypervisor || "—")}</td>
-            <td><span class="badge ${c.healthy ? "ok" : "err"}">${c.healthy ? "HEALTHY" : c.stale ? "STALE" : "DEGRADED"}</span></td>
-            <td class="num ${c.stale ? "c-err" : ""}">${fmtAge(c.age_seconds)}</td>
+          return `<tr class="clickable" data-node="${esc(n.host)}">
+            <td class="mono"><b>${esc(n.host)}</b></td>
+            <td class="mono c-muted">${esc(n.hypervisor || "—")}</td>
+            <td><span class="badge ${n.healthy ? "ok" : "err"}">${n.healthy ? "HEALTHY" : n.stale ? "STALE" : "DEGRADED"}</span></td>
+            <td class="num ${n.stale ? "c-err" : ""}">${fmtAge(n.age_seconds)}</td>
             <td>${allTags || kvUnits || `<span class="c-muted">—</span>`}</td>
             <td>${flags.join(" ") || `<span class="c-muted">—</span>`}</td>
           </tr>`;
@@ -489,7 +489,7 @@
           <tr class="clickable" data-inc="${esc(p.incident_id)}" data-sub="diff">
             <td class="mono">${esc(shortID(p.proposal_id))}</td>
             <td class="mono">${esc(p.host)}</td>
-            <td class="mono node-wrap">${esc((p.files || []).join(", ") || "—")}</td>
+            <td class="mono col-truncate">${esc((p.files || []).join(", ") || "—")}</td>
             <td><span class="badge ${OUTCOME_CLASS[p.status] || "muted"}">${esc(p.status)}</span></td>
             <td class="mono c-muted">${esc(p.reviewer_host || "—")}</td>
             <td class="mono">${esc(shortSHA(p.commit_sha))}</td>
@@ -505,7 +505,7 @@
       return true;
     });
     if (!rows.length) {
-      $("#pane-antibodies").innerHTML = `<div class="pane-empty">${s.qdrant_ok ? "No antibodies match the current filter." : "Qdrant antibody store unavailable."}</div>`;
+      $("#pane-antibodies").innerHTML = `<div class="pane-empty">${s.qdrant_ok ? "No memory records match the current filter." : "Qdrant memory store unavailable."}</div>`;
       return;
     }
     $("#pane-antibodies").innerHTML = `
@@ -518,8 +518,8 @@
             <td class="mono"><b>${esc(a.host)}</b><div class="c-muted">${esc(a.unit)}</div></td>
             <td><span class="badge ${outCls}">${esc(a.outcome)}</span></td>
             <td><span class="badge ${stCls}">${esc(a.status)}</span></td>
-            <td class="node-wrap mono" title="${esc(a.error_sig)}">${esc(a.error_sig || "—")}</td>
-            <td class="node-wrap" title="${esc(a.fix_summary)}">${esc(a.fix_summary || "—")}</td>
+            <td class="col-truncate mono" title="${esc(a.error_sig)}">${esc(a.error_sig || "—")}</td>
+            <td class="col-truncate" title="${esc(a.fix_summary)}">${esc(a.fix_summary || "—")}</td>
             <td class="mono c-muted">${esc(a.model || "—")}</td>
             <td class="mono c-muted">${fmtDateTime(a.ts)}</td>
           </tr>`;
@@ -585,7 +585,7 @@
   /* ---------- Footer Ticker ---------- */
   function renderFooter(s) {
     const q = s.quorum || {};
-    $("#foot-summary").textContent = `${q.online_replicas || 0}/${q.configured_replicas || 0} Raft · ${s.counts?.healthy_nodes || 0}/${s.counts?.total_nodes || 0} nodes · ${s.counts?.antibodies_total || 0} antibodies · RO mTLS`;
+    $("#foot-summary").textContent = `${q.online_replicas || 0}/${q.configured_replicas || 0} Raft · ${s.counts?.healthy_nodes || 0}/${s.counts?.total_nodes || 0} nodes · ${s.counts?.antibodies_total || 0} fixes · RO mTLS`;
     const latest = liveEvents[liveEvents.length - 1];
     if (latest) {
       $("#ticker-text").textContent = `${fmtTime(latest.ts)}  ${latest.host || "mesh"}  ${latest.summary}`;
@@ -637,7 +637,7 @@
           <span>${inc.event_count} ev</span>
           ${inc.inhibited_hosts?.length ? `<span class="c-warn">${inc.inhibited_hosts.length} inh</span>` : ""}
           ${inc.has_diff ? `<span class="c-info">diff</span>` : ""}
-          ${inc.has_antibody ? `<span class="c-violet">ab</span>` : ""}
+          ${inc.has_antibody ? `<span class="c-violet">fix</span>` : ""}
         </div>
       </button>`).join("");
   }
@@ -723,7 +723,7 @@
     } else if (activeIncSub === "antibody") {
       const abs = d.antibodies || [];
       if (!abs.length) {
-        body.innerHTML = `<div class="pane-empty">No Qdrant antibodies linked to this incident.</div>`;
+        body.innerHTML = `<div class="pane-empty">No Qdrant fix records linked to this incident.</div>`;
       } else {
         body.innerHTML = abs.map((a) => `
           <div class="ab-card">
@@ -749,7 +749,7 @@
       <div><dt>Inhibited</dt><dd>${esc((d.inhibited_hosts || []).join(", ") || "none")}</dd></div>
       <div><dt>Events</dt><dd>${d.event_count}</dd></div>
       <div><dt>Commit SHA</dt><dd>${esc(shortSHA(d.commit_sha))}</dd></div>
-      <div><dt>Antibodies</dt><dd>${(d.antibodies || []).length}</dd></div>
+      <div><dt>Fix Records</dt><dd>${(d.antibodies || []).length}</dd></div>
       <div><dt>Incident ID</dt><dd>${esc(d.incident_id)}</dd></div>
     `;
   }

@@ -15,9 +15,9 @@ import (
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/gitops"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
+	"github.com/BluestemIS/rhizod/internal/probe"
 	"github.com/BluestemIS/rhizod/internal/selfcare"
-	"github.com/BluestemIS/rhizod/internal/sensor"
 	"github.com/BluestemIS/rhizod/internal/warden"
 )
 
@@ -35,7 +35,7 @@ type UndoConfig struct {
 // undo asks the Warden for a snapshot and tells it later how the update went. The Warden goes back by itself.
 type undo struct {
 	host, hypervisor string
-	nc               *nervous.Client
+	nc               *mesh.Client
 	sign             *envelope.Signer
 	guard            *envelope.Guard
 	wait             time.Duration
@@ -44,7 +44,7 @@ type undo struct {
 	subs map[string]*nats.Subscription // by the request whose answers are heard
 }
 
-func newUndo(cfg Config, nc *nervous.Client) (*undo, error) {
+func newUndo(cfg Config, nc *mesh.Client) (*undo, error) {
 	if cfg.Hypervisor == "" {
 		return nil, errors.New("this host has no hypervisor")
 	}
@@ -201,7 +201,7 @@ const restartSoon = 4 * time.Minute
 // beyondUnits tells how the host is beyond the units that the node watches: which others have failed, and whether the
 // brokers of a group are complete.
 func (c *Node) beyondUnits(ctx context.Context) (failed []string, blind string) {
-	if s, ok := c.sys.(sensor.FailedLister); ok {
+	if s, ok := c.sys.(probe.FailedLister); ok {
 		var err error
 		if failed, err = s.FailedUnits(ctx); err != nil {
 			return nil, "failed units unknown: " + err.Error()

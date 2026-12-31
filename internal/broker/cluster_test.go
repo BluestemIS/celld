@@ -21,7 +21,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/broker"
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
 	"github.com/BluestemIS/rhizod/internal/lease"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 )
 
 func freePort(t *testing.T) int {
@@ -185,7 +185,7 @@ authorization {
 
 	// Connect client with all 3 seed URLs.
 	sw := controltest.New(t)
-	nc, err := nervous.Connect(nervous.Config{
+	nc, err := mesh.Connect(mesh.Config{
 		Control:  sw.Host(),
 		Gate:     authority.New("execd", authority.Enforce),
 		URL:      strings.Join(seedURLs, ","),

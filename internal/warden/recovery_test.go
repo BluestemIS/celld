@@ -19,7 +19,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/control"
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/lease"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/warden"
 )
@@ -27,7 +27,7 @@ import (
 type world struct {
 	t         *testing.T
 	env       *testEnv
-	dnc, wnc  *nervous.Client
+	dnc, wnc  *mesh.Client
 	fake      *fakeIncus
 	cfg       warden.Config
 	stop      context.CancelFunc
@@ -557,7 +557,7 @@ func TestWardenProcess(t *testing.T) {
 	if err := json.Unmarshal([]byte(arg), &c); err != nil {
 		t.Fatal(err)
 	}
-	nc, err := nervous.Connect(nervous.Config{Gate: authority.New("warden", authority.Enforce), URL: c.URL, CertFile: c.Cert, KeyFile: c.Key, CAFile: c.CA, Name: c.Host, Control: c.Control})
+	nc, err := mesh.Connect(mesh.Config{Gate: authority.New("warden", authority.Enforce), URL: c.URL, CertFile: c.Cert, KeyFile: c.Key, CAFile: c.CA, Name: c.Host, Control: c.Control})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 
 	"github.com/BluestemIS/rhizod/internal/authority"
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 )
 
 // tree lists dir with sizes and times, to see whether anything has touched it.
@@ -61,9 +61,9 @@ func TestStewardAndReviewerReport(t *testing.T) {
 	}
 	sw := controltest.New(t)
 	// start gives the metrics of a new process of role.
-	start := func(role string, mode authority.Mode) (*nervous.Client, func() string) {
+	start := func(role string, mode authority.Mode) (*mesh.Client, func() string) {
 		t.Helper()
-		nc, err := nervous.Connect(nervous.Config{Gate: authority.New(role, mode), URL: url, CAFile: ca, CertFile: certs["mgmt1"][0], KeyFile: certs["mgmt1"][1], Control: sw.Host()})
+		nc, err := mesh.Connect(mesh.Config{Gate: authority.New(role, mode), URL: url, CAFile: ca, CertFile: certs["mgmt1"][0], KeyFile: certs["mgmt1"][1], Control: sw.Host()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +144,7 @@ func TestStewardAndReviewerReport(t *testing.T) {
 func TestStewardWithoutMetrics(t *testing.T) {
 	url, ca, certs, stop := setupMTLSBroker(t, []string{"broker", "mgmt1"})
 	defer stop()
-	nc, err := nervous.Connect(nervous.Config{Gate: authority.New("steward", authority.Observe), URL: url, CAFile: ca, CertFile: certs["mgmt1"][0], KeyFile: certs["mgmt1"][1]})
+	nc, err := mesh.Connect(mesh.Config{Gate: authority.New("steward", authority.Observe), URL: url, CAFile: ca, CertFile: certs["mgmt1"][0], KeyFile: certs["mgmt1"][1]})
 	if err != nil {
 		t.Fatal(err)
 	}

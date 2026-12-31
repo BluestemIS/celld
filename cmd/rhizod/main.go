@@ -18,12 +18,11 @@ import (
 	"time"
 
 	"github.com/BluestemIS/rhizod/internal/acl"
+	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/ambassador"
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/brain"
 	"github.com/BluestemIS/rhizod/internal/broker"
 	"github.com/BluestemIS/rhizod/internal/budget"
-	"github.com/BluestemIS/rhizod/internal/node"
 	"github.com/BluestemIS/rhizod/internal/control"
 	"github.com/BluestemIS/rhizod/internal/dashboard"
 	"github.com/BluestemIS/rhizod/internal/envelope"
@@ -31,7 +30,8 @@ import (
 	"github.com/BluestemIS/rhizod/internal/gitops"
 	"github.com/BluestemIS/rhizod/internal/guard"
 	"github.com/BluestemIS/rhizod/internal/memory"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
+	"github.com/BluestemIS/rhizod/internal/node"
 	"github.com/BluestemIS/rhizod/internal/opik"
 	"github.com/BluestemIS/rhizod/internal/perimeter"
 	"github.com/BluestemIS/rhizod/internal/protocol"
@@ -43,8 +43,8 @@ import (
 )
 
 type clientConfig struct {
-	Host string         `yaml:"host"`
-	NATS nervous.Config `yaml:"nats"`
+	Host string      `yaml:"host"`
+	NATS mesh.Config `yaml:"nats"`
 }
 
 var errDisabled = fmt.Errorf("authority disabled")
@@ -132,7 +132,7 @@ func main() {
 	case "guard":
 		os.Exit(cmdGuard(args))
 	case "session": // started by the AI service, for one AI session
-		err = brain.Session(ctx, os.Stdin, os.Stdout)
+		err = ai.Session(ctx, os.Stdin, os.Stdout)
 	case "care":
 		err = cmdCare(args)
 	case "keygen":
@@ -242,7 +242,7 @@ func cmdServe(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg.NATS.Gate = gate
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -313,7 +313,7 @@ func cmdStatus(ctx context.Context, args []string) error {
 	if err := loadClient(*cfgPath, &cfg); err != nil {
 		return err
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -370,7 +370,7 @@ func cmdPause(args []string) error {
 	if err != nil {
 		return err
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -471,7 +471,7 @@ func cmdUnpause(args []string) error {
 	if err != nil {
 		return err
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -549,7 +549,7 @@ func cmdControl(args []string) error {
 	if err != nil {
 		return err
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -572,7 +572,7 @@ func cmdWatch(ctx context.Context, args []string) error {
 	if err := loadClient(*cfgPath, &cfg); err != nil {
 		return err
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -610,7 +610,7 @@ func cmdSteward(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg.NATS.Gate = gate
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -669,7 +669,7 @@ func cmdPropose(ctx context.Context, args []string) error {
 	if diff == "" {
 		return fmt.Errorf("no diff generated")
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -763,7 +763,7 @@ func cmdWarden(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg.NATS.Gate = gate
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -791,7 +791,7 @@ func cmdAmbassador(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg.NATS.Gate = gate
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -815,7 +815,7 @@ func cmdPerimeter(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg.NATS.Gate = gate
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -871,7 +871,7 @@ func cmdConverge(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -966,7 +966,7 @@ func cmdSnapshotReq(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	nc, err := nervous.Connect(cfg.NATS)
+	nc, err := mesh.Connect(cfg.NATS)
 	if err != nil {
 		return err
 	}
@@ -1131,7 +1131,7 @@ func cmdExecd(ctx context.Context, args []string) error {
 
 	if strings.TrimSpace(cfg.NATS.URL) != "" {
 		cfg.NATS.Gate = gate
-		nc, err := nervous.Connect(cfg.NATS)
+		nc, err := mesh.Connect(cfg.NATS)
 		if err != nil {
 			return err
 		}

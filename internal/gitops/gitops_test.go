@@ -16,7 +16,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/budget"
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
 	"github.com/BluestemIS/rhizod/internal/envelope"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"gopkg.in/yaml.v3"
 )
@@ -57,7 +57,7 @@ func TestTwoKeyPeerGitOps(t *testing.T) {
 	url, ca, certs, stop := setupMTLSBroker(t, []string{"broker", "mgmt1"})
 	defer stop()
 	sw := controltest.New(t)
-	nc, err := nervous.Connect(nervous.Config{Gate: authority.New("steward", authority.Enforce), URL: url, CAFile: ca,
+	nc, err := mesh.Connect(mesh.Config{Gate: authority.New("steward", authority.Enforce), URL: url, CAFile: ca,
 		CertFile: certs["mgmt1"][0], KeyFile: certs["mgmt1"][1], Control: sw.Host()})
 	if err != nil {
 		t.Fatal(err)

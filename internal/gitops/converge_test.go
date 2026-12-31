@@ -26,7 +26,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/executor/exectest"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/nats-io/nats.go"
 	"gopkg.in/yaml.v3"
 )
@@ -129,12 +129,12 @@ func TestPullGitOpsConverge(t *testing.T) {
 	trust, _ := LoadTrustStore(trustFile)
 
 	sw := controltest.New(t)
-	connect := func(h string) *nervous.Client {
+	connect := func(h string) *mesh.Client {
 		role := "serve"
 		if h == "mgmt1" {
 			role = "steward"
 		}
-		nc, err := nervous.Connect(nervous.Config{
+		nc, err := mesh.Connect(mesh.Config{
 			Gate: authority.New(role, authority.Enforce),
 			URL:  natsURL, CertFile: certs[h][0], KeyFile: certs[h][1], CAFile: caFile, Name: h, Control: sw.Host()})
 		if err != nil {
@@ -145,7 +145,7 @@ func TestPullGitOpsConverge(t *testing.T) {
 	monNC := connect("mgmt1")
 	defer monNC.Close()
 	node1NC := connect("node1")
-	execNC, err := nervous.Connect(nervous.Config{Gate: authority.New("execd", authority.Enforce), URL: natsURL, CertFile: certs["node1"][0], KeyFile: certs["node1"][1], CAFile: caFile, Name: "execd", Control: sw.Host()})
+	execNC, err := mesh.Connect(mesh.Config{Gate: authority.New("execd", authority.Enforce), URL: natsURL, CertFile: certs["node1"][0], KeyFile: certs["node1"][1], CAFile: caFile, Name: "execd", Control: sw.Host()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestGitOps(t *testing.T) {
 	ctx := context.Background()
 	for _, mode := range []authority.Mode{authority.Observe, authority.Shadow, authority.Disabled} {
 		for _, role := range []string{"serve", "reviewer", "steward"} {
-			nc, err := nervous.Connect(nervous.Config{
+			nc, err := mesh.Connect(mesh.Config{
 				Gate: authority.New(role, mode),
 				URL:  url, CAFile: ca, CertFile: certs["node1"][0], KeyFile: certs["node1"][1]})
 			if err != nil {
@@ -344,7 +344,7 @@ func TestSwappedProposal(t *testing.T) {
 	trustFile := filepath.Join(dir, "trusted.yaml")
 	_ = os.WriteFile(trustFile, td, 0o600)
 	sw := controltest.New(t)
-	nc, err := nervous.Connect(nervous.Config{Control: sw.Host(), Gate: authority.New("steward", authority.Enforce), URL: url, CAFile: ca, CertFile: certs["mgmt1"][0], KeyFile: certs["mgmt1"][1]})
+	nc, err := mesh.Connect(mesh.Config{Control: sw.Host(), Gate: authority.New("steward", authority.Enforce), URL: url, CAFile: ca, CertFile: certs["mgmt1"][0], KeyFile: certs["mgmt1"][1]})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,20 +12,20 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/brain"
 	"github.com/BluestemIS/rhizod/internal/budget"
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/gitops"
 	"github.com/BluestemIS/rhizod/internal/memory"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/opik"
+	"github.com/BluestemIS/rhizod/internal/probe"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/redact"
-	"github.com/BluestemIS/rhizod/internal/reflex"
+	"github.com/BluestemIS/rhizod/internal/remedy"
 	"github.com/BluestemIS/rhizod/internal/selfcare"
-	"github.com/BluestemIS/rhizod/internal/sensor"
 )
 
 // GitOpsConfig configures automatic signed proposal submission and Pull-GitOps convergence.
@@ -91,13 +91,13 @@ type AppConfig struct {
 	URL  string `yaml:"url"`
 }
 
-// Config configures a Somatic Node daemon.
+// Config configures a Node daemon.
 type Config struct {
 	Host                string             `yaml:"host"`
 	Hypervisor          string             `yaml:"hypervisor"`
-	NATS                nervous.Config     `yaml:"nats"`
+	NATS                mesh.Config        `yaml:"nats"`
 	Opik                opik.Config        `yaml:"opik,omitempty"`
-	Brain               brain.Config       `yaml:"brain,omitempty"`
+	Brain               ai.Config          `yaml:"brain,omitempty"`
 	Memory              memory.Config      `yaml:"memory,omitempty"`
 	GitOps              GitOpsConfig       `yaml:"gitops,omitempty"`
 	SelfCare            selfcare.Config    `yaml:"self_care,omitempty"`
@@ -129,27 +129,27 @@ type durabilityWatch struct {
 
 // Node runs the sensing, lateral inhibition, and T1/T2 healing loop for one host.
 type Node struct {
-	cfg       Config
-	nc        *nervous.Client
-	sys       sensor.SystemdRunner
-	reflex    *reflex.Engine
-	budget    *budget.Ledger
-	opik      *opik.Client
-	brain     *brain.Runner
-	mem       *memory.Client
-	converger *gitops.Converger
-	privKey   ed25519.PrivateKey
-	sign      *envelope.Signer
-	guard     *envelope.Guard // states from the Steward
-	metrics   *sensor.Metrics
-	care      *selfcare.Keeper
-	hands     executor.Hands
-	undo      *undo                // nil without self_care.snapshot
-	files     *gitops.Setup        // nil without GitOps
-	deps      *DependencyInventory // nil without dependencies_file
-	hostDeps  []string             // upstreams from deps affecting cfg.Host
-	maintenance *MaintenanceSet    // nil without trusted keys
-	probeFn   func(ctx context.Context, url string, timeout time.Duration) (int, error)
+	cfg         Config
+	nc          *mesh.Client
+	sys         probe.SystemdRunner
+	reflex      *remedy.Engine
+	budget      *budget.Ledger
+	opik        *opik.Client
+	brain       *ai.Runner
+	mem         *memory.Client
+	converger   *gitops.Converger
+	privKey     ed25519.PrivateKey
+	sign        *envelope.Signer
+	guard       *envelope.Guard // states from the Steward
+	metrics     *probe.Metrics
+	care        *selfcare.Keeper
+	hands       executor.Hands
+	undo        *undo                // nil without self_care.snapshot
+	files       *gitops.Setup        // nil without GitOps
+	deps        *DependencyInventory // nil without dependencies_file
+	hostDeps    []string             // upstreams from deps affecting cfg.Host
+	maintenance *MaintenanceSet      // nil without trusted keys
+	probeFn     func(ctx context.Context, url string, timeout time.Duration) (int, error)
 
 	mu                sync.Mutex
 	activeIncidents   map[string]string           // unit -> incidentID
@@ -167,7 +167,7 @@ type Node struct {
 }
 
 // New constructs a Node. If sys is nil, ExecSystemd is used, and if exec is nil, the socket of the executor.
-func New(cfg Config, nc *nervous.Client, sys sensor.SystemdRunner, exec executor.Caller) *Node {
+func New(cfg Config, nc *mesh.Client, sys probe.SystemdRunner, exec executor.Caller) *Node {
 	if exec == nil {
 		exec = executor.NewClient(cfg.ExecutorSocket)
 	}
@@ -187,13 +187,13 @@ func New(cfg Config, nc *nervous.Client, sys sensor.SystemdRunner, exec executor
 		cfg.DurabilityVerifySec = 900
 	}
 	if sys == nil {
-		sys = sensor.ExecSystemd{}
+		sys = probe.ExecSystemd{}
 	}
 	if cfg.NATS.Name == "" {
 		cfg.NATS.Name = "rhizod-" + cfg.Host
 	}
 	ledger := budget.Open(cfg.BudgetFile)
-	eng := reflex.New(sys, executor.Hands{Host: cfg.Host, Caller: exec}, reflex.Policy{
+	eng := remedy.New(sys, executor.Hands{Host: cfg.Host, Caller: exec}, remedy.Policy{
 		Gate:       nc.Gate(),
 		Cooldown:   time.Duration(cfg.CooldownSec) * time.Second,
 		MaxPerHour: cfg.MaxPerHour,
@@ -208,7 +208,7 @@ func New(cfg Config, nc *nervous.Client, sys sensor.SystemdRunner, exec executor
 	cfg.Brain.Gate = nc.Gate()
 	cfg.Brain.Budget = ledger
 	if cfg.Brain.Socket == "" {
-		cfg.Brain.Socket = brain.DefaultSocket // the node itself runs no session
+		cfg.Brain.Socket = ai.DefaultSocket // the node itself runs no session
 	}
 	if cfg.GitOps.SeenFile == "" {
 		cfg.GitOps.SeenFile = "/var/lib/rhizod/seen-converge.log"
@@ -223,9 +223,9 @@ func New(cfg Config, nc *nervous.Client, sys sensor.SystemdRunner, exec executor
 		cfg.GitOps.PullEnabled = false
 	}
 	mc := memory.New(cfg.Memory)
-	var br *brain.Runner
+	var br *ai.Runner
 	if cfg.Brain.Enabled {
-		br = brain.New(cfg.Brain, oc)
+		br = ai.New(cfg.Brain, oc)
 		br.SetMemory(mc)
 	}
 	var priv ed25519.PrivateKey
@@ -244,8 +244,8 @@ func New(cfg Config, nc *nervous.Client, sys sensor.SystemdRunner, exec executor
 		brain:             br,
 		mem:               mc,
 		privKey:           priv,
-		metrics:           sensor.NewMetrics(cfg.MetricsFile),
-		probeFn:           sensor.ProbeHTTP,
+		metrics:           probe.NewMetrics(cfg.MetricsFile),
+		probeFn:           probe.ProbeHTTP,
 		activeIncidents:   make(map[string]string),
 		unitStates:        make(map[string]string),
 		inhibitedNow:      make(map[string]bool),
@@ -390,7 +390,7 @@ func (c *Node) Tick(ctx context.Context) {
 			return
 		}
 		stateSnapshot[u.Name] = state
-		if state == sensor.Unknown {
+		if state == probe.Unknown {
 			// Neither healthy nor down: the unit stays as it is, and so does all that the node knows about it.
 			allHealthy = false
 			unwell++
@@ -475,7 +475,7 @@ func (c *Node) Tick(ctx context.Context) {
 		c.undo.report(c.care, time.Now())
 	}
 	role := c.nc.Gate().Role()
-	_ = c.metrics.Flush(c.nc.Gate().Metrics() + c.care.Metrics(role) + c.budget.Metrics(role) + nervous.ControlMetrics(role, c.nc.ControlUsable()) +
+	_ = c.metrics.Flush(c.nc.Gate().Metrics() + c.care.Metrics(role) + c.budget.Metrics(role) + mesh.ControlMetrics(role, c.nc.ControlUsable()) +
 		c.appMetrics() + c.files.Metrics(role, time.Now()) + envelope.Metrics(c.guard) + redact.Default.Metrics(role))
 
 	if c.nc.Connected() {
@@ -709,7 +709,7 @@ func (c *Node) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 			return
 		}
 		// Looking around took seconds. The unit may have been unhealthy only because its upstream was, and that is back.
-		if now, healthy, _ := c.look(ctx, u); healthy || now == sensor.Unknown {
+		if now, healthy, _ := c.look(ctx, u); healthy || now == probe.Unknown {
 			return // the next tick closes the incident, or looks again
 		}
 	}
@@ -753,7 +753,7 @@ func (c *Node) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 		if ctx.Err() != nil {
 			return // nobody waits for the unit any more. The journal of the executor has the restart
 		}
-		if errors.Is(err, reflex.ErrNotKnown) {
+		if errors.Is(err, remedy.ErrNotKnown) {
 			c.logLocal("state_unknown", u.Name, err.Error())
 			return // neither cured nor failed. The next looks tell
 		}
@@ -984,7 +984,7 @@ func (c *Node) runBrainEscalation(ctx context.Context, u UnitConfig, incID, deta
 	cured := false
 	switch {
 	case healthy: // on its own, or because of somebody else
-	case state == sensor.Unknown:
+	case state == probe.Unknown:
 		c.logLocal("state_unknown", u.Name, fmt.Sprintf("verdict %s not used: %v", res.Verdict, lookErr))
 		return // it may be well by now
 	case res.Verdict == "RESTART":
@@ -992,7 +992,7 @@ func (c *Node) runBrainEscalation(ctx context.Context, u UnitConfig, incID, deta
 		if ctx.Err() != nil {
 			return
 		}
-		if errors.Is(err, reflex.ErrNotKnown) {
+		if errors.Is(err, remedy.ErrNotKnown) {
 			c.logLocal("state_unknown", u.Name, err.Error())
 			return
 		}
@@ -1086,11 +1086,11 @@ func (c *Node) unreachable(ctx context.Context, deps []string) (string, error) {
 	return "", nil
 }
 
-// look tells how a unit is right now. The state is sensor.Unknown if it cannot be read, and err says why.
+// look tells how a unit is right now. The state is probe.Unknown if it cannot be read, and err says why.
 func (c *Node) look(ctx context.Context, u UnitConfig) (state string, healthy bool, probeErr error) {
 	state, err := c.sys.IsActive(ctx, u.Name)
-	if err != nil || state == "" || state == sensor.Unknown {
-		return sensor.Unknown, false, err
+	if err != nil || state == "" || state == probe.Unknown {
+		return probe.Unknown, false, err
 	}
 	if state == "active" && u.ProbeURL != "" {
 		_, probeErr = c.probeFn(ctx, u.ProbeURL, 3*time.Second)

@@ -596,7 +596,7 @@ dt, dd, dl, p, pre, h3, h4 { margin: 0; }
 .data-table tr.clickable { cursor: pointer; }
 .data-table tr.clickable:hover td { background: rgba(255, 255, 255, 0.02); }
 .data-table th.num, .data-table td.num { text-align: right; padding-right: 0; padding-left: 12px; }
-.node-wrap { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-truncate { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .badge {
   display: inline-flex;

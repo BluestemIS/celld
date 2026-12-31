@@ -17,7 +17,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/journal"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 	"gopkg.in/yaml.v3"
@@ -29,7 +29,7 @@ const secret = "s3cr3t99"
 func TestNoSecretLeavesByTheMesh(t *testing.T) {
 	url, ca, certs, stop := setupMTLSBroker(t, []string{"broker", "node1"})
 	defer stop()
-	nc, err := nervous.Connect(nervous.Config{Gate: authority.New("serve", authority.Enforce), URL: url, CAFile: ca,
+	nc, err := mesh.Connect(mesh.Config{Gate: authority.New("serve", authority.Enforce), URL: url, CAFile: ca,
 		CertFile: certs["node1"][0], KeyFile: certs["node1"][1], Control: controltest.New(t).Host()})
 	if err != nil {
 		t.Fatal(err)

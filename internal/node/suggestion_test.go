@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/brain"
 	"github.com/BluestemIS/rhizod/internal/budget"
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/gitops"
@@ -57,7 +57,7 @@ func TestSuggestedChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("OPENROUTER_API_KEY", "test")
-			c.brain = brain.New(brain.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackModel: "m", TimeoutSec: 10, CooldownSec: 1}, nil)
+			c.brain = ai.New(ai.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackModel: "m", TimeoutSec: 10, CooldownSec: 1}, nil)
 			if err := c.budget.Spend(budget.Restart("demo-db.service", 0, 0)); err != nil { // cooling down, so the session comes first
 				t.Fatal(err)
 			}
@@ -169,7 +169,7 @@ func TestRefusedChangeIsSuggestedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("OPENROUTER_API_KEY", "test")
-	c.brain = brain.New(brain.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackModel: "m", TimeoutSec: 10, CooldownSec: 1}, nil)
+	c.brain = ai.New(ai.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackModel: "m", TimeoutSec: 10, CooldownSec: 1}, nil)
 	answer := func(k ed25519.PrivateKey, id, about, status string) {
 		t.Helper()
 		if err := envelope.NewSigner("mgmt1", envelope.Steward, k).Publish(nc.Conn(), envelope.Result, gitops.ResultSubject(id),
@@ -294,7 +294,7 @@ func TestChangeThatDoesNotHelpIsUndone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("OPENROUTER_API_KEY", "test")
-	c.brain = brain.New(brain.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackModel: "m", TimeoutSec: 10, CooldownSec: 1}, nil)
+	c.brain = ai.New(ai.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackModel: "m", TimeoutSec: 10, CooldownSec: 1}, nil)
 	set := func(state, text string) {
 		t.Helper()
 		sys.mu.Lock()
@@ -420,7 +420,7 @@ func TestSuggestionsOnDisk(t *testing.T) {
 		unit string
 		want bool
 	}{{0, unit, true}, {gitops.MaxUndoAge - time.Minute, unit, true}, {gitops.MaxUndoAge + time.Minute, unit, false}, {-time.Hour, unit, false}, {0, "other.service", false}} {
-		put(&suggestion{id: "p", at: time.Now().Add(-x.age), result: brain.Result{Changes: map[string]string{"/x": "y"}}}, x.unit)
+		put(&suggestion{id: "p", at: time.Now().Add(-x.age), result: ai.Result{Changes: map[string]string{"/x": "y"}}}, x.unit)
 		if got := c.suggested[x.unit]; (got != nil) != x.want || got != nil && got.result.Changes["/x"] != "y" {
 			t.Errorf("%s %s: %+v", x.age, x.unit, got)
 		}
@@ -450,7 +450,7 @@ func TestSuggestionsOnDisk(t *testing.T) {
 	}
 	c.privKey, c.sign = key, envelope.NewSigner("node1", envelope.Node, key)
 	c.cfg.GitOps = GitOpsConfig{AutoPropose: true, ManagedFiles: []gitops.ManagedFile{{RepoPath: "hosts/node1/db.conf", LocalPath: local}}}
-	res := brain.Result{Verdict: "CHANGE", Changes: map[string]string{local: "b\n"}}
+	res := ai.Result{Verdict: "CHANGE", Changes: map[string]string{local: "b\n"}}
 	good := c.trials
 	c.trials = dir + "/missing/suggestions.json"
 	if c.propose(context.Background(), c.cfg.Units[0], "i", "d", res) || c.suggested[unit] != nil {

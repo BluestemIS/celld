@@ -20,12 +20,12 @@ import (
 	"github.com/BluestemIS/rhizod/internal/gitops"
 	"github.com/BluestemIS/rhizod/internal/journal"
 	"github.com/BluestemIS/rhizod/internal/lease"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/opik"
+	"github.com/BluestemIS/rhizod/internal/probe"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/BluestemIS/rhizod/internal/selfcare"
-	"github.com/BluestemIS/rhizod/internal/sensor"
 	"github.com/nats-io/nats.go"
 )
 
@@ -47,27 +47,27 @@ func (a OCIAppConfig) isObserveOnly() bool {
 
 // Config configures a Hypervisor Warden daemon.
 type Config struct {
-	Host              string          `yaml:"host"`
-	NATS              nervous.Config  `yaml:"nats"`
-	Opik              opik.Config     `yaml:"opik"`
-	KeyFile           string          `yaml:"key_file"`
-	TrustedKeysFile   string          `yaml:"trusted_keys_file"`
-	MetricsFile       string          `yaml:"metrics_file"`
-	SeenFile          string          `yaml:"seen_file"`   // messages already used
-	BudgetFile        string          `yaml:"budget_file"` // app restarts so far
-	PollIntervalSec   int             `yaml:"poll_interval_sec"`
-	SnapshotKeepDays  int             `yaml:"snapshot_keep_days"`
-	MinRollbackSec    int             `yaml:"min_rollback_sec"`
-	MaxRollbackSec    int             `yaml:"max_rollback_sec"`
-	RestoreGraceSec   int             `yaml:"restore_grace_sec"`  // how long after the deadline a rollback may still begin
-	ConfirmSec        int             `yaml:"confirm_sec"`        // for the heartbeat that confirms the end
+	Host              string            `yaml:"host"`
+	NATS              mesh.Config       `yaml:"nats"`
+	Opik              opik.Config       `yaml:"opik"`
+	KeyFile           string            `yaml:"key_file"`
+	TrustedKeysFile   string            `yaml:"trusted_keys_file"`
+	MetricsFile       string            `yaml:"metrics_file"`
+	SeenFile          string            `yaml:"seen_file"`   // messages already used
+	BudgetFile        string            `yaml:"budget_file"` // app restarts so far
+	PollIntervalSec   int               `yaml:"poll_interval_sec"`
+	SnapshotKeepDays  int               `yaml:"snapshot_keep_days"`
+	MinRollbackSec    int               `yaml:"min_rollback_sec"`
+	MaxRollbackSec    int               `yaml:"max_rollback_sec"`
+	RestoreGraceSec   int               `yaml:"restore_grace_sec"`         // how long after the deadline a rollback may still begin
+	ConfirmSec        int               `yaml:"confirm_sec"`               // for the heartbeat that confirms the end
 	RollbackAllowlist []string          `yaml:"rollback_allowlist"`        // guests that may lose their latest data
 	RecoveryProbes    map[string]string `yaml:"recovery_probes,omitempty"` // guest -> external HTTP(S) URL checked before closing Confirming
-	OCIApps           []OCIAppConfig  `yaml:"oci_apps"`
-	ReplicaPrefix     string          `yaml:"replica_prefix"`
-	BackupUnit        string          `yaml:"backup_unit"` // copies the guests: no snapshot, rollback or restart while it runs. Empty: none
-	SelfCare          selfcare.Config `yaml:"self_care,omitempty"`
-	OwnUpdate         *OwnUpdate      `yaml:"own_update,omitempty"` // without it the Warden only plans, as before (host.go)
+	OCIApps           []OCIAppConfig    `yaml:"oci_apps"`
+	ReplicaPrefix     string            `yaml:"replica_prefix"`
+	BackupUnit        string            `yaml:"backup_unit"` // copies the guests: no snapshot, rollback or restart while it runs. Empty: none
+	SelfCare          selfcare.Config   `yaml:"self_care,omitempty"`
+	OwnUpdate         *OwnUpdate        `yaml:"own_update,omitempty"` // without it the Warden only plans, as before (host.go)
 }
 
 func (c *Config) applyDefaults() {
@@ -109,50 +109,50 @@ func (c *Config) applyDefaults() {
 // and mediates signed ZFS SnapshotGrant requests with autonomous rollback timers.
 type Warden struct {
 	cfg       Config
-	nc        *nervous.Client
+	nc        *mesh.Client
 	oc        *opik.Client
 	runner    IncusRunner
 	sign      *envelope.Signer
 	guard     *envelope.Guard
 	allowlist map[string]bool
 
-	care           *selfcare.Keeper
-	own            *own       // nil without own_update
-	metricsMu      sync.Mutex // serialize snapshots and writes to the same textfile
-	mu             sync.Mutex
-	dir            string // with the recoveries. The files are the truth, nothing is kept here
-	uptime         func() (boot string, up time.Duration, err error)
-	brokers        map[string]bool        // hosts of brokers
-	probe          func(ctx context.Context, rawURL string) error
-	timers         map[string]*time.Timer // guest -> next look at its recovery
-	busy           map[string]bool        // guests that a goroutine works on
-	work           sync.WaitGroup         // those goroutines
-	doubt          map[string]string      // guest -> request with a report that could not be written down
-	subscribed     bool
-	listening      bool // without a break since listenFrom
-	listenFrom     time.Duration
-	reconnects     uint64
-	budget         *budget.Ledger
-	leases         *lease.Manager
-	rollbackWait   time.Duration // for other work on the guest, before a rollback goes over it
-	ociRunning     map[string]bool
-	ociHealthy     map[string]bool
-	replicaRunning map[string]bool
+	care            *selfcare.Keeper
+	own             *own       // nil without own_update
+	metricsMu       sync.Mutex // serialize snapshots and writes to the same textfile
+	mu              sync.Mutex
+	dir             string // with the recoveries. The files are the truth, nothing is kept here
+	uptime          func() (boot string, up time.Duration, err error)
+	brokers         map[string]bool // hosts of brokers
+	probe           func(ctx context.Context, rawURL string) error
+	timers          map[string]*time.Timer // guest -> next look at its recovery
+	busy            map[string]bool        // guests that a goroutine works on
+	work            sync.WaitGroup         // those goroutines
+	doubt           map[string]string      // guest -> request with a report that could not be written down
+	subscribed      bool
+	listening       bool // without a break since listenFrom
+	listenFrom      time.Duration
+	reconnects      uint64
+	budget          *budget.Ledger
+	leases          *lease.Manager
+	rollbackWait    time.Duration // for other work on the guest, before a rollback goes over it
+	ociRunning      map[string]bool
+	ociHealthy      map[string]bool
+	replicaRunning  map[string]bool
 	recoveryProbeOK map[string]bool
 	recoveryProbeAt map[string]time.Time
-	zpoolHealthy   bool
-	connected      bool
-	paused         bool
-	safeIsland     bool
-	grants         map[string]uint64 // approved | denied
-	rollbacks      map[string]uint64 // restored | failed | skipped
-	shuttingDown   bool
+	zpoolHealthy    bool
+	connected       bool
+	paused          bool
+	safeIsland      bool
+	grants          map[string]uint64 // approved | denied
+	rollbacks       map[string]uint64 // restored | failed | skipped
+	shuttingDown    bool
 }
 
 var leaseTTL time.Duration // 0 is the default. Shorter in tests
 
 // New loads signing material only for enforcing Wardens.
-func New(cfg Config, nc *nervous.Client, oc *opik.Client, runner IncusRunner) (*Warden, error) {
+func New(cfg Config, nc *mesh.Client, oc *opik.Client, runner IncusRunner) (*Warden, error) {
 	cfg.applyDefaults()
 	if cfg.Host == "" {
 		return nil, fmt.Errorf("warden host is required")
@@ -211,13 +211,13 @@ func New(cfg Config, nc *nervous.Client, oc *opik.Client, runner IncusRunner) (*
 			Settled: func(ctx context.Context, work lease.Work) (string, error) {
 				return settledWork(ctx, runner, lease.DirFor(cfg.BudgetFile), work)
 			}}),
-		ociRunning:     make(map[string]bool),
-		ociHealthy:     make(map[string]bool),
-		replicaRunning: make(map[string]bool),
+		ociRunning:      make(map[string]bool),
+		ociHealthy:      make(map[string]bool),
+		replicaRunning:  make(map[string]bool),
 		recoveryProbeOK: make(map[string]bool),
 		recoveryProbeAt: make(map[string]time.Time),
-		grants:         make(map[string]uint64),
-		rollbacks:      make(map[string]uint64),
+		grants:          make(map[string]uint64),
+		rollbacks:       make(map[string]uint64),
 		care: selfcare.New(cfg.SelfCare, func(ev protocol.AuditEvent) {
 			log.Printf("rhizod warden: %s %s: %s", ev.Event, ev.Result, ev.Detail)
 			_ = nc.PublishAudit(ev)
@@ -341,7 +341,7 @@ func (w *Warden) pollOnce(ctx context.Context) {
 			statusStr = strings.ToLower(inst.Status)
 		}
 		if running && app.ProbeURL != "" {
-			if code, err := sensor.ProbeHTTP(ctx, app.ProbeURL, 3*time.Second); err != nil {
+			if code, err := probe.ProbeHTTP(ctx, app.ProbeURL, 3*time.Second); err != nil {
 				healthy = false
 				statusStr = fmt.Sprintf("probe_failed_%d", code)
 			}
@@ -1192,7 +1192,7 @@ func (w *Warden) flushMetrics() error {
 		return err
 	}
 	b.WriteString(w.nc.Gate().Metrics())
-	b.WriteString(nervous.ControlMetrics(w.nc.Gate().Role(), w.nc.ControlUsable()))
+	b.WriteString(mesh.ControlMetrics(w.nc.Gate().Role(), w.nc.ControlUsable()))
 	b.WriteString(redact.Default.Metrics(w.nc.Gate().Role()))
 	b.WriteString(w.care.Metrics(w.nc.Gate().Role()))
 	b.WriteString(w.ownMetrics())

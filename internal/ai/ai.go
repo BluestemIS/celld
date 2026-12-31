@@ -1,4 +1,4 @@
-package brain
+package ai
 
 import (
 	"bufio"
@@ -34,7 +34,7 @@ type Config struct {
 	Socket            string          `yaml:"socket"` // of the service that runs the sessions. Empty: in this process
 	AgentHome         string          `yaml:"agent_home"`
 	StagingDir        string          `yaml:"staging_dir"`              // for the copies of each session, default <agent_home>/work
-	RhizodBin          string          `yaml:"-"`                        // for the guard, default this program
+	RhizodBin         string          `yaml:"-"`                        // for the guard, default this program
 	LocalBaseURL      string          `yaml:"local_base_url"`           // e.g. http://127.0.0.1:8080/v1
 	LocalModel        string          `yaml:"local_model"`              // "auto" or explicit id
 	FallbackProvider  string          `yaml:"fallback_provider"`        // e.g. openrouter

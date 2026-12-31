@@ -1,5 +1,5 @@
-// Package reflex restarts a unit without any model, and looks whether that has helped.
-package reflex
+// Package remedy restarts a unit without any model, and looks whether that has helped.
+package remedy
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 
 	"github.com/BluestemIS/rhizod/internal/authority"
 	"github.com/BluestemIS/rhizod/internal/budget"
-	"github.com/BluestemIS/rhizod/internal/sensor"
+	"github.com/BluestemIS/rhizod/internal/probe"
 )
 
 // Hands restarts units. It decides about limits, the pause switch and the lease of the host, and counts.
@@ -33,13 +33,13 @@ var pollEvery = time.Second // while a unit starts. Changed in tests
 
 // Engine asks for restarts and verifies them.
 type Engine struct {
-	sys    sensor.SystemdRunner
+	sys    probe.SystemdRunner
 	hands  Hands
 	policy Policy
 }
 
 // New creates a reflex Engine with safe defaults.
-func New(sys sensor.SystemdRunner, hands Hands, p Policy) *Engine {
+func New(sys probe.SystemdRunner, hands Hands, p Policy) *Engine {
 	if p.Cooldown <= 0 {
 		p.Cooldown = 20 * time.Second
 	}
@@ -89,14 +89,14 @@ func (e *Engine) RestartAndVerify(ctx context.Context, unit, incident, probeURL 
 // verify looks once. over means that waiting does not help.
 func (e *Engine) verify(ctx context.Context, unit, probeURL string) (over bool, err error) {
 	state, err := e.sys.IsActive(ctx, unit)
-	if err != nil || state == sensor.Unknown {
+	if err != nil || state == probe.Unknown {
 		return false, fmt.Errorf("unit %s: %w (%v)", unit, ErrNotKnown, err)
 	}
 	if state != "active" { // a unit that systemd starts again by itself is "activating", not "failed"
 		return state == "failed" || state == "inactive", fmt.Errorf("unit %s state after restart: %s", unit, state)
 	}
 	if probeURL != "" {
-		if _, err := sensor.ProbeHTTP(ctx, probeURL, 3*time.Second); err != nil {
+		if _, err := probe.ProbeHTTP(ctx, probeURL, 3*time.Second); err != nil {
 			return false, fmt.Errorf("probe %s failed after restart: %w", probeURL, err)
 		}
 	}

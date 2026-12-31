@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/authority"
-	"github.com/BluestemIS/rhizod/internal/brain"
 	"github.com/BluestemIS/rhizod/internal/budget"
 	"github.com/BluestemIS/rhizod/internal/control"
 	"github.com/BluestemIS/rhizod/internal/protocol"
@@ -65,7 +65,7 @@ func TestPauseBreaksOffRepair(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("OPENROUTER_API_KEY", "test")
-	c.brain = brain.New(brain.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackProvider: "openrouter", FallbackModel: "m", TimeoutSec: 50}, nil)
+	c.brain = ai.New(ai.Config{Gate: nc.Gate(), Budget: c.budget, Enabled: true, PiBin: pi, AgentHome: dir, FallbackProvider: "openrouter", FallbackModel: "m", TimeoutSec: 50}, nil)
 	start := time.Now()
 	go func() {
 		for i := 0; i < 100; i++ {

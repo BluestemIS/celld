@@ -28,7 +28,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
 	"github.com/BluestemIS/rhizod/internal/journal"
 	"github.com/BluestemIS/rhizod/internal/lease"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/nats-io/nats.go"
 )
@@ -46,8 +46,8 @@ func testConfig() acl.Config {
 	}}
 }
 
-// mesh is three brokers on loopback. "observer.test.lan" is a hub user that exists only here and sees every message.
-type mesh struct {
+// testMesh is three brokers on loopback. "observer.test.lan" is a hub user that exists only here and sees every message.
+type testMesh struct {
 	dir, ca, urls string
 	caKey         *ecdsa.PrivateKey
 	caCert        *x509.Certificate
@@ -57,7 +57,7 @@ type mesh struct {
 	sw            *controltest.Switch
 }
 
-func (m *mesh) cert(t *testing.T, cn string, until time.Duration) (string, string) {
+func (m *testMesh) cert(t *testing.T, cn string, until time.Duration) (string, string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -86,7 +86,7 @@ func (m *mesh) cert(t *testing.T, cn string, until time.Duration) (string, strin
 	return base + ".crt", base + ".key"
 }
 
-func (m *mesh) writeAccounts(t *testing.T, c acl.Config) {
+func (m *testMesh) writeAccounts(t *testing.T, c acl.Config) {
 	t.Helper()
 	text, err := c.Render()
 	if err != nil {
@@ -115,9 +115,9 @@ func ports(t *testing.T, n int) []int {
 	return out
 }
 
-func startMesh(t *testing.T) *mesh {
+func startMesh(t *testing.T) *testMesh {
 	t.Helper()
-	m := &mesh{dir: t.TempDir(), sw: controltest.New(t)}
+	m := &testMesh{dir: t.TempDir(), sw: controltest.New(t)}
 	m.ca, _ = m.cert(t, "test-ca", 24*time.Hour)
 	c := testConfig()
 	m.writeAccounts(t, c)
@@ -178,7 +178,7 @@ func (v *violations) handler(_ *nats.Conn, _ *nats.Subscription, err error) {
 
 func (v *violations) take() int { v.Lock(); defer v.Unlock(); n := v.n; v.n = 0; return n }
 
-func (m *mesh) raw(t *testing.T, cn string, until time.Duration) (*nats.Conn, *violations, error) {
+func (m *testMesh) raw(t *testing.T, cn string, until time.Duration) (*nats.Conn, *violations, error) {
 	crt, key := m.cert(t, cn, until)
 	v := &violations{}
 	nc, err := nats.Connect(m.urls, nats.ClientCert(crt, key), nats.RootCAs(m.ca), nats.ErrorHandler(v.handler),
@@ -189,14 +189,14 @@ func (m *mesh) raw(t *testing.T, cn string, until time.Duration) (*nats.Conn, *v
 	return nc, v, err
 }
 
-func (m *mesh) client(t *testing.T, name string) *nervous.Client {
+func (m *testMesh) client(t *testing.T, name string) *mesh.Client {
 	t.Helper()
 	crt, key := m.cert(t, name+"."+dom, time.Hour)
 	role := map[string]string{"executor": "execd", "warden": "warden"}[strings.Split(name, ".")[0]]
 	if role == "" {
 		role = "serve"
 	}
-	c, err := nervous.Connect(nervous.Config{Gate: authority.New(role, authority.Enforce), URL: m.urls, CertFile: crt, KeyFile: key, CAFile: m.ca, Name: name, Control: m.sw.Host()})
+	c, err := mesh.Connect(mesh.Config{Gate: authority.New(role, authority.Enforce), URL: m.urls, CertFile: crt, KeyFile: key, CAFile: m.ca, Name: name, Control: m.sw.Host()})
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
@@ -234,7 +234,7 @@ var mayWrite = map[string][]string{
 		"mesh.proposals.state.node1", "mesh.proposals.state.node3", "mesh.pull.node1.x", "mesh.pull.node3.x"},
 	"ambassador.ambassador": {"mesh.host.ambassador.heartbeat", st + "hb.ambassador"},
 	"perimeter.firewall":    {"mesh.host.firewall.heartbeat", "mesh.symptoms.firewall.x", "mesh.audit.firewall", st + "hb.firewall"},
-	"dashboard.rhizodash":    {},
+	"dashboard.rhizodash":   {},
 	// Next to the node on the same host, and neither can speak for it or for the other.
 	"reviewer.node1": {"mesh.audit.node1", "mesh.proposals.node1.verdict"},
 	"executor.node1": {"mesh.audit.node1", ls + "lease.host.node1"},
@@ -430,7 +430,7 @@ func TestThreeBrokerMesh(t *testing.T) {
 		if err := m.sw.Release(op, control.All); err != nil {
 			t.Fatal(err)
 		}
-		for name, c := range map[string]*nervous.Client{"node1": node1, "hv1": warden, "firewall": fw, "ambassador": amb} {
+		for name, c := range map[string]*mesh.Client{"node1": node1, "hv1": warden, "firewall": fw, "ambassador": amb} {
 			eventually(t, name+" sees the unpause", func() bool { p, _, err := c.IsPaused(ctx, name); return !p && err == nil })
 			if err := c.PublishHeartbeat(protocol.Heartbeat{Host: name, Healthy: true}); err != nil {
 				t.Error(name, err)
@@ -449,7 +449,7 @@ func TestThreeBrokerMesh(t *testing.T) {
 			kv, _ := ojs.KeyValue(protocol.BucketLeases)
 			_ = kv.Delete(k)
 		}
-		leases := func(c *nervous.Client, owner string) *lease.Manager {
+		leases := func(c *mesh.Client, owner string) *lease.Manager {
 			return lease.NewManager(c, lease.Config{Owner: owner, Dir: t.TempDir()})
 		}
 		guest, hyper := leases(m.client(t, "executor.node1"), "node1").Host("node1", "hv1"), leases(warden, "hv1").Instance("hv1", "node1")
@@ -495,7 +495,7 @@ func TestThreeBrokerMesh(t *testing.T) {
 		if _, err := leases(node3, "node3").Host("node1", "hv1").Acquire(ctx, "test"); err == nil {
 			t.Error("a node took the lease of another host")
 		}
-		for h, c := range map[string]*nervous.Client{"node1": node1, "node3": node3} {
+		for h, c := range map[string]*mesh.Client{"node1": node1, "node3": node3} {
 			if err := c.SetInhibit(protocol.Inhibit{IncidentID: h, Upstream: "db:1", OwnerHost: h, TTLSeconds: 60}); err != nil {
 				t.Error(err)
 			}

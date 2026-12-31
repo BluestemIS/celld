@@ -21,7 +21,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/executor/exectest"
 	"github.com/BluestemIS/rhizod/internal/gitops"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/warden"
 	"github.com/nats-io/nats.go"
@@ -86,9 +86,9 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 			}
 		}()
 	}
-	connect := func(identity, role string) *nervous.Client {
+	connect := func(identity, role string) *mesh.Client {
 		crt, key := m.cert(t, identity+"."+dom, time.Hour)
-		c, err := nervous.Connect(nervous.Config{Gate: authority.New(role, authority.Enforce), URL: m.urls, CertFile: crt, KeyFile: key, CAFile: m.ca, Name: identity, Control: m.sw.Host()})
+		c, err := mesh.Connect(mesh.Config{Gate: authority.New(role, authority.Enforce), URL: m.urls, CertFile: crt, KeyFile: key, CAFile: m.ca, Name: identity, Control: m.sw.Host()})
 		if err != nil {
 			t.Fatalf("%s: %v", identity, err)
 		}
@@ -200,7 +200,7 @@ func TestSignedMessagesOverMesh(t *testing.T) {
 		return n
 	}
 	must(obs.Flush())
-	for _, c := range []*nervous.Client{node1NC, node3NC, stNC, wNC, revNC} {
+	for _, c := range []*mesh.Client{node1NC, node3NC, stNC, wNC, revNC} {
 		must(c.Conn().Flush())
 	}
 	time.Sleep(time.Second) // interest has to reach all three brokers

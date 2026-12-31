@@ -1,4 +1,4 @@
-package brain
+package ai
 
 import (
 	_ "embed"

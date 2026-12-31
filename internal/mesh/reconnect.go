@@ -1,4 +1,4 @@
-package nervous
+package mesh
 
 import (
 	"crypto/tls"

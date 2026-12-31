@@ -77,14 +77,14 @@
 
       <div class="hero-col">
         <div class="section-kicker">
-          <span>Fleet Vitality &amp; Immunity</span>
+          <span>Mesh Health &amp; Memory</span>
           <span class="kicker-meta" id="vitality-meta">Heartbeats &amp; Qdrant</span>
         </div>
         <div class="hero-head">
           <div class="hero-fig" id="nodes-fig">&ndash;<small>/&ndash;</small></div>
           <div class="hero-sub">
             <span id="oldest-hb">oldest hb: &mdash;</span>
-            <span id="ab-summary">antibodies: &mdash;</span>
+            <span id="ab-summary">fixes: &mdash;</span>
           </div>
         </div>
         <div class="seg-wrap">
@@ -116,7 +116,7 @@
         </div>
         <div class="topo-legend">
           <span class="lg-item"><i class="sw ok"></i>Healthy</span>
-          <span class="lg-item"><i class="sw ember"></i>Healing</span>
+          <span class="lg-item"><i class="sw ember"></i>Recovering</span>
           <span class="lg-item"><i class="sw warn"></i>Inhibited</span>
           <span class="lg-item"><i class="sw err"></i>Degraded</span>
           <span class="lg-item"><i class="sw violet"></i>OCI</span>
@@ -130,13 +130,13 @@
           <button type="button" role="tab" data-tab="nodes" aria-selected="true">Nodes <em id="cnt-nodes"></em></button>
           <button type="button" role="tab" data-tab="wardens" aria-selected="false">Wardens &amp; OCI <em id="cnt-wardens"></em></button>
           <button type="button" role="tab" data-tab="proposals" aria-selected="false">Proposals <em id="cnt-proposals"></em></button>
-          <button type="button" role="tab" data-tab="antibodies" aria-selected="false">Antibodies <em id="cnt-antibodies"></em></button>
+          <button type="button" role="tab" data-tab="antibodies" aria-selected="false">Memory <em id="cnt-antibodies"></em></button>
           <button type="button" role="tab" data-tab="perimeter" aria-selected="false">Perimeter <em id="cnt-perimeter"></em></button>
           <button type="button" role="tab" data-tab="stream" aria-selected="false">Stream <em id="cnt-stream"></em></button>
         </div>
         <span class="grow"></span>
         <button type="button" class="filter-chip" id="host-filter-chip" hidden title="Clear host filter"></button>
-        <div class="chip-group" id="ab-filter" role="group" aria-label="Antibody filter" hidden>
+        <div class="chip-group" id="ab-filter" role="group" aria-label="Memory filter" hidden>
           <button type="button" data-f="all" aria-pressed="true">All</button>
           <button type="button" data-f="verified" aria-pressed="false">Verified</button>
           <button type="button" data-f="provisional" aria-pressed="false">Provisional</button>
@@ -145,7 +145,7 @@
         </div>
         <div class="chip-group" id="stream-filter" role="group" aria-label="Stream filter" hidden>
           <button type="button" data-f="all" aria-pressed="true">All</button>
-          <button type="button" data-f="signals" aria-pressed="false">Symptoms &amp; Inhibits</button>
+          <button type="button" data-f="signals" aria-pressed="false">Signals &amp; Inhibits</button>
           <button type="button" data-f="audit" aria-pressed="false">Audits</button>
           <button type="button" data-f="proposals" aria-pressed="false">Proposals</button>
         </div>
@@ -179,7 +179,7 @@
         <div class="inc-rows" id="inc-rows" role="listbox" aria-label="Incidents"></div>
       </aside>
       <article class="split-detail" id="inc-detail" aria-label="Incident detail">
-        <div class="detail-empty" id="inc-empty">Select an incident to inspect its multi-host timeline, Two-Key GitOps diff, and Qdrant antibody record.</div>
+        <div class="detail-empty" id="inc-empty">Select an incident to inspect its multi-host timeline, Two-Key GitOps diff, and Qdrant fix record.</div>
         <div class="detail-layout" id="inc-layout" hidden>
           <div class="detail-main">
             <div class="detail-kicker" id="inc-kicker"></div>
@@ -187,7 +187,7 @@
               <div class="tablist" id="inc-tablist" role="tablist">
                 <button type="button" role="tab" data-sub="timeline" aria-selected="true">Timeline</button>
                 <button type="button" role="tab" data-sub="diff" aria-selected="false">Diff &amp; Review</button>
-                <button type="button" role="tab" data-sub="antibody" aria-selected="false">Antibody</button>
+                <button type="button" role="tab" data-sub="antibody" aria-selected="false">Fix Record</button>
                 <button type="button" role="tab" data-sub="raw" aria-selected="false">Raw JSON</button>
               </div>
               <span class="grow"></span>
@@ -207,7 +207,7 @@
       <span class="ticker-text" id="ticker-text">Waiting for live events&hellip;</span>
     </button>
     <div class="ticker-meta">
-      <span id="foot-summary">&ndash;/&ndash; Raft &middot; &ndash; nodes &middot; &ndash; antibodies &middot; RO mTLS</span>
+      <span id="foot-summary">&ndash;/&ndash; Raft &middot; &ndash; nodes &middot; &ndash; fixes &middot; RO mTLS</span>
       <span class="sse-badge" id="sse-badge" data-s="connecting"><i class="dot"></i><span>CONNECTING</span></span>
     </div>
   </footer>

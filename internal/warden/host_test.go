@@ -18,7 +18,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/executor/exectest"
 	"github.com/BluestemIS/rhizod/internal/hyper"
 	"github.com/BluestemIS/rhizod/internal/lease"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/selfcare"
 	"github.com/BluestemIS/rhizod/internal/warden"
@@ -57,8 +57,8 @@ func (h *hostSys) RestartHost(context.Context) error {
 type hostTest struct {
 	t    *testing.T
 	env  *testEnv
-	nc   *nervous.Client // of the other hosts
-	wnc  *nervous.Client
+	nc   *mesh.Client // of the other hosts
+	wnc  *mesh.Client
 	sys  *hostSys
 	fake *fakeIncus
 	cfg  warden.Config

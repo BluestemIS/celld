@@ -8,10 +8,10 @@ import (
 
 	"github.com/BluestemIS/rhizod/internal/acl"
 	"github.com/BluestemIS/rhizod/internal/ambassador"
-	"github.com/BluestemIS/rhizod/internal/node"
 	"github.com/BluestemIS/rhizod/internal/dashboard"
 	"github.com/BluestemIS/rhizod/internal/executor"
 	"github.com/BluestemIS/rhizod/internal/gitops"
+	"github.com/BluestemIS/rhizod/internal/node"
 	"github.com/BluestemIS/rhizod/internal/perimeter"
 	"github.com/BluestemIS/rhizod/internal/warden"
 	"gopkg.in/yaml.v3"

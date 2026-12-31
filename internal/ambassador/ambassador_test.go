@@ -26,7 +26,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/authority"
 	"github.com/BluestemIS/rhizod/internal/broker"
 	"github.com/BluestemIS/rhizod/internal/control/controltest"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 )
 
@@ -98,7 +98,7 @@ tls {
 	}
 	defer srv.Shutdown()
 
-	nc, err := nervous.Connect(nervous.Config{
+	nc, err := mesh.Connect(mesh.Config{
 		Gate: authority.New("ambassador", mode),
 		URL:  srv.ClientURL(), CertFile: mc, KeyFile: mk, CAFile: caFile, Name: "amb-test", Control: controltest.New(t).Host()})
 	if err != nil {
@@ -155,7 +155,7 @@ tls {
 
 	incID := protocol.NewIncidentID()
 	_ = nc.PublishSymptom(protocol.Symptom{IncidentID: incID, Observer: "node1", Host: "node1", Unit: "demo-db.service", Dependency: "node1:18123", State: "failed", Code: "exit_1"})
-	publisher, err := nervous.Connect(nervous.Config{
+	publisher, err := mesh.Connect(mesh.Config{
 		Gate: authority.New("serve", authority.Enforce),
 		URL:  srv.ClientURL(), CertFile: mc, KeyFile: mk, CAFile: caFile, Name: "fixture"})
 	if err != nil {

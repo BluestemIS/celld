@@ -22,7 +22,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/control"
 	"github.com/BluestemIS/rhizod/internal/gitops"
 	"github.com/BluestemIS/rhizod/internal/memory"
-	"github.com/BluestemIS/rhizod/internal/nervous"
+	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/warden"
 	"github.com/nats-io/nats.go"
@@ -281,7 +281,7 @@ func (c *Collector) connectAndObserveNATS(ctx context.Context) error {
 		}
 		set(false, err.Error())
 	}
-	nc, err := nats.Connect(c.cfg.NATS.URL, nervous.KeepTrying(tlsCfg, c.cfg.NATS.Name, up, down)...)
+	nc, err := nats.Connect(c.cfg.NATS.URL, mesh.KeepTrying(tlsCfg, c.cfg.NATS.Name, up, down)...)
 	if err != nil {
 		return fmt.Errorf("connect nats: %w", err)
 	}
@@ -416,7 +416,7 @@ func (c *Collector) pollNATSState(nc *nats.Conn, js nats.JetStreamContext) {
 
 	// 2. Read mesh_state KV strictly read-only (no Put/Delete ever).
 	if stateKV, err := js.KeyValue(protocol.BucketState); err == nil {
-		if keys, kerr := nervous.BucketKeys(js, protocol.BucketState, ">"); kerr == nil {
+		if keys, kerr := mesh.BucketKeys(js, protocol.BucketState, ">"); kerr == nil {
 			var release, stop []byte
 			for _, k := range keys {
 				entry, gerr := stateKV.Get(k)
@@ -459,7 +459,7 @@ func (c *Collector) pollNATSState(nc *nats.Conn, js nats.JetStreamContext) {
 	// 3. Read mesh_leases KV strictly read-only; filter expired entries in memory only.
 	now := time.Now().UTC()
 	if leasesKV, err := js.KeyValue(protocol.BucketLeases); err == nil {
-		if keys, kerr := nervous.BucketKeys(js, protocol.BucketLeases, ">"); kerr == nil {
+		if keys, kerr := mesh.BucketKeys(js, protocol.BucketLeases, ">"); kerr == nil {
 			for _, k := range keys {
 				entry, gerr := leasesKV.Get(k)
 				if gerr != nil {
