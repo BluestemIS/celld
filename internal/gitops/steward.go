@@ -424,6 +424,13 @@ func (s *Steward) HandleProposal(ctx context.Context, p Proposal) {
 		s.reject(ctx, p, start, err.Error(), "proposal_rejected")
 		return
 	}
+	if s.earned != nil {
+		if ok, why := s.earned.CanAutoApply(p.Files); ok {
+			s.audit("earned_shadow", p.IncidentID, p.Host, "eligible", fmt.Sprintf("proposal=%s", p.ProposalID))
+		} else {
+			s.audit("earned_shadow", p.IncidentID, p.Host, "ineligible", fmt.Sprintf("proposal=%s reason=%s", p.ProposalID, why))
+		}
+	}
 	req, err := s.reviewRequest(p)
 	if err == nil {
 		err = s.limit.Spend(budget.Charge{Key: "hour/" + p.Host, Max: s.cfg.MaxPerHour, Window: time.Hour},

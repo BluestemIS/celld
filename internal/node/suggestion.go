@@ -413,6 +413,9 @@ func (c *Node) propose(ctx context.Context, u UnitConfig, incID, detail, errorSi
 		// Capture redacted, clipped diff before Pull-GitOps convergence overwrites the local file on disk.
 		next.changedFiles = append([]string(nil), p.Files...)
 		next.diffSummary = probe.Clip(redact.Default.Text("memory", p.Diff), 1500)
+		if trip, open := c.breaker.IsOpen("change", u.Name, time.Now().UTC()); open {
+			return fmt.Errorf("fleet circuit breaker open for %s (%s)", u.Name, trip.Scope)
+		}
 		if err := c.nc.MayAct(ctx, "propose", u.Name, c.cfg.Host); err != nil {
 			return err
 		}
