@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 690" width="1200" height="690" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, DejaVu Sans, sans-serif">
+<title id="t">What a host learns about itself</title><desc id="d">Three kinds of learning on each host: discovery of services and dependencies, baselines of each unit, and forecasts of resources. For each: what it reads, what it learns, what it gives to people, and what it may change. By default it changes nothing.</desc>
+<rect width="1200" height="690" rx="14" fill="#ffffff" stroke="#d9e2ec"/>
+<text x="30" y="42" font-size="22" text-anchor="start" fill="#1f2933" font-weight="700">What a host learns about itself</text>
+<text x="30" y="66" font-size="13.5" text-anchor="start" fill="#52606d">Each part is off until it is switched on. The results stay in small files on the host.</text>
+<text x="308" y="104" font-size="17" text-anchor="middle" fill="#1f2933" font-weight="700">Discover</text>
+<text x="308" y="122" font-size="12.5" text-anchor="middle" fill="#52606d">rhizod discover</text>
+<text x="655" y="104" font-size="17" text-anchor="middle" fill="#1f2933" font-weight="700">Baseline</text>
+<text x="655" y="122" font-size="12.5" text-anchor="middle" fill="#52606d">rhizod baseline</text>
+<text x="1002" y="104" font-size="17" text-anchor="middle" fill="#1f2933" font-weight="700">Runway</text>
+<text x="1002" y="122" font-size="12.5" text-anchor="middle" fill="#52606d">rhizod runway</text>
+<text x="30" y="183" font-size="15" text-anchor="start" fill="#1f2933" font-weight="700">Reads</text>
+<rect x="140" y="136" width="336" height="84" rx="9" fill="#f1f4f7" stroke="#7b8794" stroke-width="1.6"/>
+<text x="308.0" y="174.0" font-size="12.5" text-anchor="middle" fill="#52606d">listening ports and connections</text>
+<text x="308.0" y="191.0" font-size="12.5" text-anchor="middle" fill="#52606d">in /proc, heartbeats of the others</text>
+<rect x="487" y="136" width="336" height="84" rx="9" fill="#f1f4f7" stroke="#7b8794" stroke-width="1.6"/>
+<text x="655.0" y="174.0" font-size="12.5" text-anchor="middle" fill="#52606d">how long restarts take,</text>
+<text x="655.0" y="191.0" font-size="12.5" text-anchor="middle" fill="#52606d">missed probes, restarts that did not last</text>
+<rect x="834" y="136" width="336" height="84" rx="9" fill="#f1f4f7" stroke="#7b8794" stroke-width="1.6"/>
+<text x="1002.0" y="174.0" font-size="12.5" text-anchor="middle" fill="#52606d">disk, inodes, memory, open files,</text>
+<text x="1002.0" y="191.0" font-size="12.5" text-anchor="middle" fill="#52606d">load, TLS certificates</text>
+<text x="30" y="295" font-size="15" text-anchor="start" fill="#1f2933" font-weight="700">Learns</text>
+<rect x="140" y="248" width="336" height="84" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="308.0" y="286.0" font-size="12.5" text-anchor="middle" fill="#52606d">which services run here,</text>
+<text x="308.0" y="303.0" font-size="12.5" text-anchor="middle" fill="#52606d">and which hosts they depend on</text>
+<polyline points="308,220 308,248" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="308,248 303,238 313,238" fill="#52606d"/>
+<rect x="487" y="248" width="336" height="84" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="655.0" y="286.0" font-size="12.5" text-anchor="middle" fill="#52606d">how much patience a unit needs,</text>
+<text x="655.0" y="303.0" font-size="12.5" text-anchor="middle" fill="#52606d">and whether restarts help it</text>
+<polyline points="655,220 655,248" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="655,248 650,238 660,238" fill="#52606d"/>
+<rect x="834" y="248" width="336" height="84" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="1002.0" y="286.0" font-size="12.5" text-anchor="middle" fill="#52606d">when something runs out or expires,</text>
+<text x="1002.0" y="303.0" font-size="12.5" text-anchor="middle" fill="#52606d">and the quietest two hours of the day</text>
+<polyline points="1002,220 1002,248" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="1002,248 997,238 1007,238" fill="#52606d"/>
+<text x="30" y="407" font-size="15" text-anchor="start" fill="#1f2933" font-weight="700">Tells</text>
+<rect x="140" y="360" width="336" height="84" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="308.0" y="398.0" font-size="12.5" text-anchor="middle" fill="#52606d">suggested settings to review,</text>
+<text x="308.0" y="415.0" font-size="12.5" text-anchor="middle" fill="#52606d">a short list in the heartbeat</text>
+<polyline points="308,332 308,360" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="308,360 303,350 313,350" fill="#52606d"/>
+<rect x="487" y="360" width="336" height="84" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="655.0" y="398.0" font-size="12.5" text-anchor="middle" fill="#52606d">what it would do differently,</text>
+<text x="655.0" y="415.0" font-size="12.5" text-anchor="middle" fill="#52606d">as metrics and in its report</text>
+<polyline points="655,332 655,360" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="655,360 650,350 660,350" fill="#52606d"/>
+<rect x="834" y="360" width="336" height="84" rx="9" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="1002.0" y="398.0" font-size="12.5" text-anchor="middle" fill="#52606d">hours that are left, a warning</text>
+<text x="1002.0" y="415.0" font-size="12.5" text-anchor="middle" fill="#52606d">before the end, as metrics</text>
+<polyline points="1002,332 1002,360" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="1002,360 997,350 1007,350" fill="#52606d"/>
+<text x="30" y="519" font-size="15" text-anchor="start" fill="#1f2933" font-weight="700">May change</text>
+<rect x="140" y="472" width="336" height="84" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
+<text x="308.0" y="510.0" font-size="12.5" text-anchor="middle" fill="#52606d">waits for a learned dependency too</text>
+<text x="308.0" y="527.0" font-size="12.5" text-anchor="middle" fill="#52606d">only with use_inferred_inhibition</text>
+<polyline points="308,444 308,472" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="308,472 303,462 313,462" fill="#52606d"/>
+<rect x="487" y="472" width="336" height="84" rx="9" fill="#e3f6ea" stroke="#2f855a" stroke-width="1.6"/>
+<text x="655.0" y="510.0" font-size="12.5" text-anchor="middle" fill="#52606d">patience, within fixed limits, and goes</text>
+<text x="655.0" y="527.0" font-size="12.5" text-anchor="middle" fill="#52606d">to the model sooner. Only with adapt</text>
+<polyline points="655,444 655,472" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="655,472 650,462 660,462" fill="#52606d"/>
+<rect x="834" y="472" width="336" height="84" rx="9" fill="#f1f4f7" stroke="#7b8794" stroke-width="1.6"/>
+<text x="1002.0" y="510.0" font-size="12.5" text-anchor="middle" fill="#52606d">nothing. It only warns, and updates</text>
+<text x="1002.0" y="527.0" font-size="12.5" text-anchor="middle" fill="#52606d">keep the window from the settings</text>
+<polyline points="1002,444 1002,472" fill="none" stroke="#52606d" stroke-width="1.8"/>
+<polygon points="1002,472 997,462 1007,462" fill="#52606d"/>
+<rect x="30" y="592" width="1140" height="66" rx="9" fill="#fdf3d8" stroke="#b7791f" stroke-width="1.6"/>
+<text x="600.0" y="621.5" font-size="15" text-anchor="middle" fill="#1f2933" font-weight="700">Learning never gives rights</text>
+<text x="600.0" y="639.5" font-size="12.5" text-anchor="middle" fill="#52606d">Every change still passes the six checks, and the executor does only what is on its list.</text>
+</svg>

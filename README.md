@@ -21,6 +21,10 @@ Named after a rhizome — a root network with no central stem — each host runs
 
 ![The console of the dashboard: brokers, health of the nodes, topology, and a table with each host](docs/images/dashboard.png)
 
+![The Memory tab of the dashboard: curated KB entries, episodic records, filter pills, root causes, verdicts, and revoked entries](docs/images/dashboard-memory.png)
+
+![What a host learns about itself: discovery, baselines and runway forecasts, each with what it reads, learns, tells and may change](docs/images/learning.svg)
+
 *Example data. The hosts and the incident are made up.* [More about the dashboard](docs/configuration.md#dashboard)
 
 ## Platforms
@@ -70,7 +74,7 @@ One program has all roles. `rhizod <command> -c <config>`:
 | `acl` | Broker accounts from the list of identities |
 | `keygen` | A signing key |
 | `propose`, `converge`, `snapshot-req`, `recall` | Do one step by hand |
-| `kb` | Curated Git-backed knowledge base (`validate`, `new`, `promote`, `sync`, `reindex`, `revoke`, `search`) |
+| `kb` | Curated Git-backed knowledge base (`validate`, `new`, `promote`, `sync`, `reindex`, `revoke`, `search`, `gc`, `audit`, `candidates`) |
 | `guard` | Checks the tool calls of an AI agent, as a pre-tool hook (JSON on stdin) |
 
 ## Documentation
