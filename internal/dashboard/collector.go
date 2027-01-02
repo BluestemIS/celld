@@ -1484,10 +1484,17 @@ func (c *Collector) Snapshot() Snapshot {
 
 	// Count Qdrant antibodies and index by incident ID.
 	abByInc := make(map[string]bool)
-	var abVerified, abProvisional, abRelapsed, abLegacy int
+	var abCurated, abVerified, abProvisional, abRelapsed, abRevoked, abLegacy int
 	for _, ab := range c.antibodies {
 		if ab.IncidentID != "" {
 			abByInc[ab.IncidentID] = true
+		}
+		if ab.Source == memory.SourceCurated && ab.Status == "verified" && !ab.Revoked {
+			abCurated++
+		}
+		if ab.Revoked || ab.Status == "revoked" {
+			abRevoked++
+			continue
 		}
 		switch ab.Status {
 		case "verified":
@@ -1603,9 +1610,11 @@ func (c *Collector) Snapshot() Snapshot {
 			ActiveIncidents:       activeInc,
 			CriticalIncidents:     criticalInc,
 			AntibodiesTotal:       len(c.antibodies),
+			AntibodiesCurated:     abCurated,
 			AntibodiesVerified:    abVerified,
 			AntibodiesProvisional: abProvisional,
 			AntibodiesRelapsed:    abRelapsed,
+			AntibodiesRevoked:     abRevoked,
 			AntibodiesLegacy:      abLegacy,
 			ProposalsTotal:        len(proposals),
 			ProposalsMerged:       mergedProposals,

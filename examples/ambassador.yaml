@@ -16,3 +16,12 @@ coalesce_window_sec: 15
 ntfy_url: https://ntfy.example.com
 ntfy_topic: alerts
 ntfy_token_env: NTFY_TOKEN
+
+# Optional read-only KB hints on human-attention alerts (fail-open, 2s timeout).
+# qdrant_url: http://127.0.0.1:6333
+# qdrant_key_file: /etc/rhizod/keys/qdrant.key
+# qdrant_collection: rhizod_antibodies
+# kb_recall_enabled: false
+# embed_url: http://127.0.0.1:11434/v1/embeddings
+# embed_model: nomic-embed-text
+# min_score: 0.55

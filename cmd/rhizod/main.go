@@ -89,7 +89,7 @@ func loadClient(path string, out *clientConfig) error {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintf(os.Stderr, "usage: rhizod <capabilities|acl|broker|serve|ai|reviewer|execd|steward|warden|ambassador|perimeter|dashboard|converge|snapshot-req|recovery|guard|care|keygen|propose|recall|status|pause|unpause|control|watch> [flags]\n")
+		fmt.Fprintf(os.Stderr, "usage: rhizod <capabilities|acl|broker|serve|ai|reviewer|execd|steward|warden|ambassador|perimeter|dashboard|converge|snapshot-req|recovery|guard|care|keygen|propose|recall|kb|status|pause|unpause|control|watch> [flags]\n")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -141,6 +141,8 @@ func main() {
 		err = cmdPropose(ctx, args)
 	case "recall":
 		err = cmdRecall(ctx, args)
+	case "kb":
+		err = cmdKB(ctx, args)
 	case "status":
 		err = cmdStatus(ctx, args)
 	case "pause":

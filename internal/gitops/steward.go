@@ -22,6 +22,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/durable"
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/guard"
+	"github.com/BluestemIS/rhizod/internal/memory"
 	"github.com/BluestemIS/rhizod/internal/mesh"
 	"github.com/BluestemIS/rhizod/internal/opik"
 	"github.com/BluestemIS/rhizod/internal/protocol"
@@ -33,8 +34,9 @@ import (
 type StewardConfig struct {
 	Host            string      `yaml:"host"`
 	NATS            mesh.Config `yaml:"nats"`
-	Opik            opik.Config `yaml:"opik,omitempty"`
-	KeyFile         string      `yaml:"key_file"`
+	Opik            opik.Config   `yaml:"opik,omitempty"`
+	Memory          memory.Config `yaml:"memory,omitempty"`
+	KeyFile         string        `yaml:"key_file"`
 	TrustedKeysFile string      `yaml:"trusted_keys_file"`
 	RepoDir         string      `yaml:"repo_dir"`
 	SeenFile        string      `yaml:"seen_file"` // messages already used

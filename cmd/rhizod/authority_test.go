@@ -16,7 +16,14 @@ func TestCLI(t *testing.T) {
 		}
 		args := []string{"-c", path}
 		ctx := context.Background()
-		for _, err := range []error{cmdPropose(ctx, append(args, "--file", "hosts/fixture/conf")), cmdConverge(ctx, args), cmdSnapshotReq(ctx, append(args, "--hv", "hv"))} {
+		for _, err := range []error{
+			cmdPropose(ctx, append(args, "--file", "hosts/fixture/conf")),
+			cmdConverge(ctx, args),
+			cmdSnapshotReq(ctx, append(args, "--hv", "hv")),
+			cmdKB(ctx, append([]string{"sync"}, args...)),
+			cmdKB(ctx, append([]string{"reindex"}, args...)),
+			cmdKB(ctx, append(append([]string{"revoke"}, args...), "-id", "ab-1")),
+		} {
 			if err == nil || !strings.HasPrefix(err.Error(), "authority ") {
 				t.Fatalf("%q: expected denial before I/O, got %v", block, err)
 			}

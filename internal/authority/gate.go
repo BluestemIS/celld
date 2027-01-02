@@ -26,6 +26,7 @@ var catalog = map[string][]string{
 	"perimeter":    {},
 	"dashboard":    {},
 	"recall":       {},
+	"kb":           {"memory"},
 	"propose":      {"propose"},
 	"converge":     {"converge"},
 	"snapshot-req": {"request", "verify"},

@@ -500,7 +500,9 @@
 
   function renderAntibodiesPane(s) {
     const rows = (s.antibodies || []).filter((a) => {
-      if (hostFilter && a.host !== hostFilter) return false;
+      if (hostFilter && a.host !== hostFilter && !(a.hosts || []).includes(hostFilter)) return false;
+      if (abFilter === "curated") return a.source === "curated";
+      if (abFilter === "revoked") return a.revoked || a.status === "revoked";
       if (abFilter !== "all" && a.status !== abFilter) return false;
       return true;
     });
@@ -510,17 +512,22 @@
     }
     $("#pane-antibodies").innerHTML = `
       <table class="data-table">
-        <thead><tr><th>Host / Unit</th><th>Outcome</th><th>Status</th><th>Error Signature</th><th>Fix Summary</th><th>Model</th><th>Time</th></tr></thead>
+        <thead><tr><th>Host / Unit</th><th>Source</th><th>Outcome / Status</th><th>Title / Error Signature</th><th>Root Cause / Fix</th><th>Verdict</th><th>Time</th></tr></thead>
         <tbody>${rows.map((a) => {
-          const stCls = a.status === "verified" ? "ok" : a.status === "relapsed" ? "err" : a.status === "provisional" ? "warn" : "violet";
+          const isCurated = a.source === "curated";
+          const isRevoked = a.revoked || a.status === "revoked";
+          const stCls = isRevoked ? "err" : a.status === "verified" ? "ok" : a.status === "relapsed" ? "err" : a.status === "provisional" ? "warn" : "violet";
           const outCls = a.outcome === "cured" ? "ok" : "err";
+          const srcCls = isCurated ? "info" : "muted";
+          const sigLabel = a.title ? `${a.title}${a.kb_path ? ` (${a.kb_path})` : ""}` : (a.error_sig || "—");
+          const causeFix = a.root_cause ? `${a.root_cause}${a.fix_summary ? ` — ${a.fix_summary}` : ""}` : (a.fix_summary || "—");
           return `<tr class="${a.incident_id ? "clickable" : ""}" ${a.incident_id ? `data-inc="${esc(a.incident_id)}" data-sub="antibody"` : ""}>
-            <td class="mono"><b>${esc(a.host)}</b><div class="c-muted">${esc(a.unit)}</div></td>
-            <td><span class="badge ${outCls}">${esc(a.outcome)}</span></td>
-            <td><span class="badge ${stCls}">${esc(a.status)}</span></td>
-            <td class="col-truncate mono" title="${esc(a.error_sig)}">${esc(a.error_sig || "—")}</td>
-            <td class="col-truncate" title="${esc(a.fix_summary)}">${esc(a.fix_summary || "—")}</td>
-            <td class="mono c-muted">${esc(a.model || "—")}</td>
+            <td class="mono"><b>${esc(a.host || (isCurated ? "fleet" : "—"))}</b><div class="c-muted">${esc(a.unit)}</div></td>
+            <td><span class="badge ${srcCls}">${esc(isCurated ? "curated" : "episodic")}</span></td>
+            <td><span class="badge ${outCls}">${esc(a.outcome)}</span> <span class="badge ${stCls}">${esc(isRevoked ? "revoked" : a.status)}</span></td>
+            <td class="col-truncate mono" title="${esc(sigLabel)}">${esc(sigLabel)}</td>
+            <td class="col-truncate" title="${esc(causeFix)}">${esc(causeFix)}</td>
+            <td class="mono c-muted">${esc(a.verdict || a.model || "—")}</td>
             <td class="mono c-muted">${fmtDateTime(a.ts)}</td>
           </tr>`;
         }).join("")}</tbody>
@@ -728,13 +735,14 @@
         body.innerHTML = abs.map((a) => `
           <div class="ab-card">
             <div class="diff-head" style="background:none;border:0;padding:0">
-              <span>${esc(a.host)} / ${esc(a.unit)}</span>
+              <span>${esc(a.title || `${a.host || "fleet"} / ${a.unit}`)}</span>
               <span>
+                <span class="badge ${a.source === "curated" ? "info" : "muted"}">${esc(a.source === "curated" ? "curated" : "episodic")}</span>
                 <span class="badge ${a.outcome === "cured" ? "ok" : "err"}">${esc(a.outcome)}</span>
-                <span class="badge ${a.status === "verified" ? "ok" : a.status === "relapsed" ? "err" : "violet"}">${esc(a.status)}</span>
+                <span class="badge ${(a.revoked || a.status === "revoked") ? "err" : a.status === "verified" ? "ok" : a.status === "relapsed" ? "err" : "violet"}">${esc((a.revoked || a.status === "revoked") ? "revoked" : a.status)}</span>
               </span>
             </div>
-            <pre>error_sig: ${esc(a.error_sig || "—")}\nroot_cause: ${esc(a.root_cause || "—")}\nfix_summary: ${esc(a.fix_summary || "—")}\nmodel: ${esc(a.model || "—")}</pre>
+            <pre>${a.kb_path ? `kb_path: ${esc(a.kb_path)}\n` : ""}verdict: ${esc(a.verdict || "—")}\nerror_sig: ${esc(a.error_sig || "—")}\nroot_cause: ${esc(a.root_cause || "—")}\nfix_summary: ${esc(a.fix_summary || "—")}${a.diff_summary ? `\ndiff:\n${esc(a.diff_summary)}` : ""}\nmodel: ${esc(a.model || "—")}</pre>
           </div>`).join("");
       }
     } else {

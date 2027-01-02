@@ -160,6 +160,7 @@ type Node struct {
 	apps              []error                     // what each of cfg.Apps last said, nil before the first look. Only for Tick
 	inhibitedNow      map[string]bool             // unit -> currently suppressed
 	trials            string                      // file for suggested
+	durabilityFile    string                      // file for pendingDurability
 	suggested         map[string]*suggestion      // unit -> change that waits for its approval
 	refused           map[string]string           // unit -> last refusal of the executor that was reported
 	skipped           map[string][]string         // unit -> reported reasons why no session ran
@@ -278,6 +279,7 @@ func New(cfg Config, nc *mesh.Client, sys probe.SystemdRunner, exec executor.Cal
 		}
 	}
 	c.trials = filepath.Join(filepath.Dir(cfg.BudgetFile), "suggestions.json")
+	c.durabilityFile = filepath.Join(filepath.Dir(cfg.BudgetFile), "durability.json")
 	c.care = selfcare.New(cfg.SelfCare, c.audit)
 	c.hands = executor.Hands{Host: cfg.Host, Caller: exec}
 	if cfg.SelfCare.Act && cfg.SelfCare.Snapshot && nc.Gate().Mode() == authority.Enforce {
@@ -305,6 +307,9 @@ func New(cfg Config, nc *mesh.Client, sys probe.SystemdRunner, exec executor.Cal
 	}
 	if cfg.GitOps.AutoPropose && nc.Gate().Mode() == authority.Enforce {
 		c.restore()
+	}
+	if c.mem != nil && nc.Gate().Mode() == authority.Enforce {
+		c.restoreDurability()
 	}
 	return c
 }
@@ -518,18 +523,32 @@ func (c *Node) handleHealthy(ctx context.Context, u UnitConfig) {
 	var verifyWatch *durabilityWatch
 	if w, ok := c.pendingDurability[u.Name]; ok && time.Now().UTC().After(w.VerifyAt) {
 		verifyWatch = w
-		delete(c.pendingDurability, u.Name)
 	}
 	c.mu.Unlock()
 
 	if sug := c.proven(u.Name); sug != nil {
-		c.recordCure(ctx, u, sug.incident, sug.detail, sug.result)
+		c.recordCure(ctx, u, sug.incident, sug.detail, sug.errorSig, sug.changedFiles, sug.diffSummary, sug.result)
 	}
 	if verifyWatch != nil && c.mem != nil {
 		now := time.Now().UTC()
+		expired := now.Sub(verifyWatch.StartedAt) > maxDurabilityAge
 		if err := c.mem.UpdateStatus(ctx, verifyWatch.AntibodyID, "cured", "verified", &now); err != nil {
 			log.Printf("rhizod memory: verify antibody %s failed: %v", verifyWatch.AntibodyID, err)
+			if expired {
+				c.mu.Lock()
+				if c.pendingDurability[u.Name] == verifyWatch {
+					delete(c.pendingDurability, u.Name)
+					c.saveDurabilityLocked()
+				}
+				c.mu.Unlock()
+			}
 		} else {
+			c.mu.Lock()
+			if c.pendingDurability[u.Name] == verifyWatch {
+				delete(c.pendingDurability, u.Name)
+				c.saveDurabilityLocked()
+			}
+			c.mu.Unlock()
 			c.audit(protocol.AuditEvent{
 				Event:      "antibody_verified",
 				IncidentID: verifyWatch.IncidentID,
@@ -596,15 +615,29 @@ func (c *Node) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 	var relapseWatch *durabilityWatch
 	if w, ok := c.pendingDurability[u.Name]; ok {
 		relapseWatch = w
-		delete(c.pendingDurability, u.Name)
 	}
 	c.mu.Unlock()
 
 	if relapseWatch != nil && c.mem != nil {
 		now := time.Now().UTC()
+		expired := now.Sub(relapseWatch.StartedAt) > maxDurabilityAge
 		if err := c.mem.UpdateStatus(ctx, relapseWatch.AntibodyID, "failed_attempt", "relapsed", nil); err != nil {
 			log.Printf("rhizod memory: relapse antibody %s failed: %v", relapseWatch.AntibodyID, err)
+			if expired {
+				c.mu.Lock()
+				if c.pendingDurability[u.Name] == relapseWatch {
+					delete(c.pendingDurability, u.Name)
+					c.saveDurabilityLocked()
+				}
+				c.mu.Unlock()
+			}
 		} else {
+			c.mu.Lock()
+			if c.pendingDurability[u.Name] == relapseWatch {
+				delete(c.pendingDurability, u.Name)
+				c.saveDurabilityLocked()
+			}
+			c.mu.Unlock()
 			c.audit(protocol.AuditEvent{
 				Event:      "antibody_relapsed",
 				IncidentID: relapseWatch.IncidentID,
@@ -1003,13 +1036,13 @@ func (c *Node) runBrainEscalation(ctx context.Context, u UnitConfig, incID, deta
 		}
 		healthy, cured = err == nil, err == nil
 	case res.Verdict == "CHANGE":
-		if c.propose(ctx, u, incID, detail, res) {
+		if c.propose(ctx, u, incID, detail, inc.ErrorSig, res) {
 			return // the incident stays open until the change has arrived
 		}
 	}
 	if healthy {
 		if cured {
-			c.recordCure(ctx, u, incID, detail, res)
+			c.recordCure(ctx, u, incID, detail, inc.ErrorSig, nil, "", res)
 		} else {
 			c.metrics.IncAction(u.Name, "recovered_external")
 			c.audit(protocol.AuditEvent{
@@ -1036,13 +1069,30 @@ func (c *Node) runBrainEscalation(ctx context.Context, u UnitConfig, incID, deta
 	}
 	c.metrics.IncAction(u.Name, "t2_failed")
 	if c.mem != nil {
+		errSig := inc.ErrorSig
+		if errSig == "" {
+			errSig = detail
+		}
+		fix := res.FixSummary
+		if fix == "" {
+			fix = res.Summary
+		}
+		modelName := ""
+		if len(res.Stages) > 0 {
+			modelName = res.Stages[len(res.Stages)-1].Model
+		}
 		_ = c.mem.Store(ctx, memory.Antibody{
-			IncidentID: incID,
-			Host:       c.cfg.Host,
-			Unit:       u.Name,
-			ErrorSig:   detail,
-			FixSummary: res.Summary,
-			Outcome:    "failed_attempt",
+			SchemaVersion: memory.CurrentSchemaVersion,
+			Source:        memory.SourceEpisodic,
+			IncidentID:    incID,
+			Host:          c.cfg.Host,
+			Unit:          u.Name,
+			ErrorSig:      errSig,
+			RootCause:     res.RootCause,
+			FixSummary:    fix,
+			Verdict:       res.Verdict,
+			Outcome:       "failed_attempt",
+			Model:         modelName,
 		})
 	}
 	c.audit(protocol.AuditEvent{

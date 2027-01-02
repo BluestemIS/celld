@@ -70,6 +70,7 @@ One program has all roles. `rhizod <command> -c <config>`:
 | `acl` | Broker accounts from the list of identities |
 | `keygen` | A signing key |
 | `propose`, `converge`, `snapshot-req`, `recall` | Do one step by hand |
+| `kb` | Curated Git-backed knowledge base (`validate`, `new`, `promote`, `sync`, `reindex`, `revoke`, `search`) |
 | `guard` | Checks the tool calls of an AI agent, as a pre-tool hook (JSON on stdin) |
 
 ## Documentation

@@ -39,6 +39,10 @@ type Config struct {
 	QdrantURL         string      `yaml:"qdrant_url"`
 	QdrantKeyFile     string      `yaml:"qdrant_key_file"` // a key that may only read is enough
 	QdrantCollection  string      `yaml:"qdrant_collection"`
+	KBRecallEnabled   bool        `yaml:"kb_recall_enabled"`
+	EmbedURL          string      `yaml:"embed_url"`
+	EmbedModel        string      `yaml:"embed_model"`
+	MinScore          float64     `yaml:"min_score"`
 }
 
 func (c *Config) applyDefaults() {
@@ -60,6 +64,19 @@ func (c *Config) applyDefaults() {
 	if c.QdrantCollection == "" {
 		c.QdrantCollection = "rhizod_antibodies"
 	}
+	if c.MinScore <= 0 {
+		c.MinScore = 0.55
+	}
+}
+
+// KBHint is a read-only known-fix suggestion attached to human-attention digests.
+type KBHint struct {
+	ID     string  `json:"id"`
+	Source string  `json:"source,omitempty"`
+	Title  string  `json:"title,omitempty"`
+	KBPath string  `json:"kb_path,omitempty"`
+	Unit   string  `json:"unit,omitempty"`
+	Score  float64 `json:"score"`
 }
 
 // DigestEvent is one deduplicated structured event in a coalesced incident thread.
@@ -86,6 +103,7 @@ type IncidentDigest struct {
 	InhibitedHosts []string      `json:"inhibited_hosts,omitempty"`
 	EventCount     int           `json:"event_count"`
 	Events         []DigestEvent `json:"events"`
+	KBHints        []KBHint      `json:"kb_hints,omitempty"`
 	OpikTraceURL   string        `json:"opik_trace_url,omitempty"`
 }
 
@@ -217,7 +235,7 @@ func (a *Ambassador) shutdownFlush() {
 	}
 	a.mu.Unlock()
 	for _, th := range pending {
-		a.emitDigest(th)
+		a.emitDigestWithHints(th, false)
 	}
 }
 
@@ -370,6 +388,10 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 func (a *Ambassador) emitDigest(th *thread) {
+	a.emitDigestWithHints(th, true)
+}
+
+func (a *Ambassador) emitDigestWithHints(th *thread, allowKBRecall bool) {
 	has := make(map[string]bool, len(th.events))
 	inPlace := 0 // changes that were not taken back
 	for _, ev := range th.events {
@@ -436,6 +458,29 @@ func (a *Ambassador) emitDigest(th *thread) {
 		sb.WriteString(line + "\n")
 	}
 
+	var kbHints []KBHint
+	if allowKBRecall && a.cfg.KBRecallEnabled && (outcome == "escalated" || outcome == "relapsed" || outcome == "rolled_back" || outcome == "undone") {
+		kbHints = a.lookupKBHints(units, th.events)
+	}
+	if len(kbHints) > 0 {
+		sb.WriteString("Possible known fixes:\n")
+		for _, h := range kbHints {
+			src := h.Source
+			if src == "" {
+				src = "verified"
+			}
+			label := h.Title
+			if label == "" {
+				label = h.Unit
+			}
+			if h.KBPath != "" {
+				fmt.Fprintf(&sb, "- [%s %.2f] %s (%s)\n", src, h.Score, label, h.KBPath)
+			} else {
+				fmt.Fprintf(&sb, "- [%s %.2f] %s\n", src, h.Score, label)
+			}
+		}
+	}
+
 	opikURL := strings.TrimRight(strings.TrimSpace(a.cfg.OpikUIURL), "/")
 	digest := IncidentDigest{
 		IncidentID:     th.incidentID,
@@ -450,6 +495,7 @@ func (a *Ambassador) emitDigest(th *thread) {
 		InhibitedHosts: inhibited,
 		EventCount:     len(th.events),
 		Events:         th.events,
+		KBHints:        kbHints,
 		OpikTraceURL:   opikURL,
 	}
 
@@ -465,6 +511,68 @@ func (a *Ambassador) emitDigest(th *thread) {
 	_ = a.flushMetrics()
 	log.Printf("rhizod ambassador: flushed digest incident=%s outcome=%s events=%d hosts=%v inhibited=%v",
 		shortID(digest.IncidentID), digest.Outcome, digest.EventCount, digest.Hosts, digest.InhibitedHosts)
+}
+
+func (a *Ambassador) lookupKBHints(units []string, events []DigestEvent) []KBHint {
+	if !a.cfg.KBRecallEnabled || strings.TrimSpace(a.cfg.QdrantURL) == "" || strings.TrimSpace(a.cfg.EmbedURL) == "" {
+		return nil
+	}
+	latestDetail := ""
+	for i := len(events) - 1; i >= 0; i-- {
+		if d := strings.TrimSpace(events[i].Detail); d != "" {
+			latestDetail = d
+			break
+		}
+	}
+	query := strings.TrimSpace(strings.Join(units, " ") + " " + latestDetail)
+	if query == "" {
+		return nil
+	}
+	mc := memory.New(memory.Config{
+		Enabled:       true,
+		QdrantURL:     a.cfg.QdrantURL,
+		QdrantKeyFile: a.cfg.QdrantKeyFile,
+		Collection:    a.cfg.QdrantCollection,
+		EmbedURL:      a.cfg.EmbedURL,
+		EmbedModel:    a.cfg.EmbedModel,
+		TopK:          5,
+		MinScore:      a.cfg.MinScore,
+	})
+	if mc == nil {
+		return nil
+	}
+	qctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	rr, err := mc.RecallForHost(qctx, query, "")
+	if err != nil {
+		log.Printf("rhizod ambassador: kb recall failed (failing open): %v", err)
+		return nil
+	}
+	var out []KBHint
+	for _, h := range rr.Remedies {
+		if ok, _ := memory.AdmitVerified(h.Antibody, ""); !ok {
+			continue
+		}
+		title := h.Antibody.Title
+		if title == "" {
+			title = h.Antibody.RootCause
+		}
+		if title == "" {
+			title = h.Antibody.ErrorSig
+		}
+		out = append(out, KBHint{
+			ID:     h.ID,
+			Source: h.Antibody.Source,
+			Title:  redact.Default.Text("notify", title),
+			KBPath: h.Antibody.KBPath,
+			Unit:   h.Antibody.Unit,
+			Score:  h.Score,
+		})
+		if len(out) >= 2 {
+			break
+		}
+	}
+	return out
 }
 
 func shortID(id string) string {
@@ -641,6 +749,7 @@ func (a *Ambassador) sampleMeshState(ctx context.Context) {
 						Result struct {
 							Points []struct {
 								Payload struct {
+									Source  string `json:"source"`
 									Outcome string `json:"outcome"`
 									Status  string `json:"status"`
 								} `json:"payload"`
@@ -655,7 +764,13 @@ func (a *Ambassador) sampleMeshState(ctx context.Context) {
 							}
 							status := p.Payload.Status
 							if status == "" {
-								status = "legacy"
+								if p.Payload.Source == memory.SourceCurated {
+									status = "curated"
+								} else {
+									status = "legacy"
+								}
+							} else if p.Payload.Source == memory.SourceCurated && status == "verified" {
+								status = "curated"
 							}
 							snap.antibodies[antibodyKey{outcome: outcome, status: status}]++
 						}

@@ -27,9 +27,11 @@ import (
 
 // suggestion is a change that was sent for review.
 type suggestion struct {
-	incident, detail string
-	result           ai.Result
-	at               time.Time
+	incident, detail, errorSig string
+	changedFiles               []string
+	diffSummary                string
+	result                     ai.Result
+	at                         time.Time
 
 	id        string
 	sub       *nats.Subscription // for the answer of the Steward
@@ -163,7 +165,33 @@ func (c *Node) failing(ctx context.Context, unit string) {
 	c.metrics.IncAction(unit, "t2_change_undo")
 	c.audit(ev)
 	if c.mem != nil {
-		_ = c.mem.Store(ctx, memory.Antibody{IncidentID: s.incident, Host: c.cfg.Host, Unit: unit, ErrorSig: s.detail, FixSummary: s.result.Summary, Outcome: "failed_attempt"})
+		errSig := s.errorSig
+		if errSig == "" {
+			errSig = s.detail
+		}
+		fix := s.result.FixSummary
+		if fix == "" {
+			fix = s.result.Summary
+		}
+		modelName := ""
+		if len(s.result.Stages) > 0 {
+			modelName = s.result.Stages[len(s.result.Stages)-1].Model
+		}
+		_ = c.mem.Store(ctx, memory.Antibody{
+			SchemaVersion: memory.CurrentSchemaVersion,
+			Source:        memory.SourceEpisodic,
+			IncidentID:    s.incident,
+			Host:          c.cfg.Host,
+			Unit:          unit,
+			ErrorSig:      errSig,
+			RootCause:     s.result.RootCause,
+			FixSummary:    fix,
+			Verdict:       s.result.Verdict,
+			ChangedFiles:  s.changedFiles,
+			DiffSummary:   s.diffSummary,
+			Outcome:       "failed_attempt",
+			Model:         modelName,
+		})
 	}
 }
 
@@ -212,24 +240,27 @@ func (c *Node) proven(unit string) *suggestion {
 // saved is what a node remembers of a suggestion over a restart. The time on trial is not in it: the trial starts again,
 // because after a restart of the host a unit may need its time to start.
 type saved struct {
-	Incident  string    `json:"incident"`
-	Detail    string    `json:"detail"`
-	Result    ai.Result `json:"result"`
-	At        time.Time `json:"at"`
-	ID        string    `json:"id"`
-	Refusals  int       `json:"refusals"`
-	RefusedAt time.Time `json:"refused_at"`
-	Why       string    `json:"why"`
-	Cured     bool      `json:"cured"`
-	UndoAt    time.Time `json:"undo_at"`
-	Undos     int       `json:"undos"`
+	Incident     string    `json:"incident"`
+	Detail       string    `json:"detail"`
+	ErrorSig     string    `json:"error_sig,omitempty"`
+	ChangedFiles []string  `json:"changed_files,omitempty"`
+	DiffSummary  string    `json:"diff_summary,omitempty"`
+	Result       ai.Result `json:"result"`
+	At           time.Time `json:"at"`
+	ID           string    `json:"id"`
+	Refusals     int       `json:"refusals"`
+	RefusedAt    time.Time `json:"refused_at"`
+	Why          string    `json:"why"`
+	Cured        bool      `json:"cured"`
+	UndoAt       time.Time `json:"undo_at"`
+	Undos        int       `json:"undos"`
 }
 
 // saveLocked writes down what is suggested. The caller holds mu.
 func (c *Node) saveLocked() error {
 	all := make(map[string]saved, len(c.suggested))
 	for unit, s := range c.suggested {
-		all[unit] = saved{s.incident, s.detail, s.result, s.at, s.id, s.refusals, s.refusedAt, s.why, s.cured, s.undoAt, s.undos}
+		all[unit] = saved{s.incident, s.detail, s.errorSig, s.changedFiles, s.diffSummary, s.result, s.at, s.id, s.refusals, s.refusedAt, s.why, s.cured, s.undoAt, s.undos}
 	}
 	data, err := json.Marshal(all)
 	if err == nil {
@@ -261,7 +292,8 @@ func (c *Node) restore() {
 		if !known || v.ID == "" || age < -time.Minute || age > gitops.MaxUndoAge {
 			continue
 		}
-		s := &suggestion{incident: v.Incident, detail: v.Detail, result: v.Result, at: v.At, id: v.ID, refusals: v.Refusals,
+		s := &suggestion{incident: v.Incident, detail: v.Detail, errorSig: v.ErrorSig, changedFiles: v.ChangedFiles, diffSummary: v.DiffSummary,
+			result: v.Result, at: v.At, id: v.ID, refusals: v.Refusals,
 			refusedAt: v.RefusedAt, why: v.Why, cured: v.Cured, undoAt: v.UndoAt, undos: v.Undos}
 		if err := c.listen(unit, s); err != nil {
 			log.Printf("rhizod host=%s: no answer to %s will be heard: %v", c.cfg.Host, s.id, err)
@@ -290,9 +322,11 @@ func (c *Node) mayPropose(unit string) bool {
 // incident collects what an AI session gets to see.
 func (c *Node) incident(ctx context.Context, u UnitConfig, incID, detail string) ai.Incident {
 	inc := ai.Incident{IncidentID: incID, Host: c.cfg.Host, Unit: u.Name, ProbeURL: u.ProbeURL, Detail: detail}
+	sigEvidence := make(map[string]string)
 	if d, ok := c.sys.(probe.Describer); ok {
 		for name, text := range d.Describe(ctx, u.Name) {
 			inc.Evidence = append(inc.Evidence, ai.File{Path: name, Content: text})
+			sigEvidence[name] = text
 		}
 	}
 	for _, path := range u.Evidence {
@@ -307,8 +341,11 @@ func (c *Node) incident(ctx context.Context, u UnitConfig, incID, detail string)
 		}
 		// Masked before it is cut, because a cut can hide what a secret is. A key is shorter than what is looked at here.
 		data = data[max(0, len(data)-maxMasked):]
-		inc.Evidence = append(inc.Evidence, ai.File{Path: path, Content: probe.Tail([]byte(redact.Default.Text("llm", string(data))))})
+		tail := probe.Tail([]byte(redact.Default.Text("llm", string(data))))
+		inc.Evidence = append(inc.Evidence, ai.File{Path: path, Content: tail})
+		sigEvidence[path] = tail
 	}
+	inc.ErrorSig = memory.ExtractErrorSig(detail, sigEvidence)
 	sort.Slice(inc.Evidence, func(i, j int) bool { return inc.Evidence[i].Path < inc.Evidence[j].Path })
 	if c.mayPropose(u.Name) {
 		for _, mf := range c.cfg.GitOps.ManagedFiles {
@@ -324,7 +361,7 @@ func (c *Node) incident(ctx context.Context, u UnitConfig, incID, detail string)
 
 // propose sends the changes that a session suggests to the Steward, signed. Another host reviews them, and they come
 // back as a state with an approval. It tells whether the suggestion is on its way.
-func (c *Node) propose(ctx context.Context, u UnitConfig, incID, detail string, res ai.Result) bool {
+func (c *Node) propose(ctx context.Context, u UnitConfig, incID, detail, errorSig string, res ai.Result) bool {
 	if !c.mayPropose(u.Name) {
 		return false
 	}
@@ -332,7 +369,7 @@ func (c *Node) propose(ctx context.Context, u UnitConfig, incID, detail string, 
 		SymptomSummary: fmt.Sprintf("%s does not run properly. An AI session suggests this change. It was not tried.", u.Name), Timestamp: time.Now().UTC()}
 	c.mu.Lock()
 	last := c.suggested[u.Name]
-	next := &suggestion{incident: incID, detail: detail, result: res, at: time.Now(), id: p.ProposalID}
+	next := &suggestion{incident: incID, detail: detail, errorSig: errorSig, result: res, at: time.Now(), id: p.ProposalID}
 	if last != nil {
 		next.refusals = last.refusals
 	}
@@ -360,6 +397,9 @@ func (c *Node) propose(ctx context.Context, u UnitConfig, incID, detail string, 
 		if p.Diff == "" {
 			return fmt.Errorf("the files have the suggested content already")
 		}
+		// Capture redacted, clipped diff before Pull-GitOps convergence overwrites the local file on disk.
+		next.changedFiles = append([]string(nil), p.Files...)
+		next.diffSummary = probe.Clip(redact.Default.Text("memory", p.Diff), 1500)
 		if err := c.nc.MayAct(ctx, "propose", u.Name, c.cfg.Host); err != nil {
 			return err
 		}
@@ -399,7 +439,7 @@ func (c *Node) propose(ctx context.Context, u UnitConfig, incID, detail string, 
 }
 
 // recordCure remembers what has helped, provisionally until the unit has stayed healthy for a while.
-func (c *Node) recordCure(ctx context.Context, u UnitConfig, incID, detail string, res ai.Result) {
+func (c *Node) recordCure(ctx context.Context, u UnitConfig, incID, detail, errorSig string, changedFiles []string, diffSummary string, res ai.Result) {
 	c.metrics.IncAction(u.Name, "t2_fixed")
 	c.audit(protocol.AuditEvent{
 		Event:      "t2_fixed",
@@ -413,19 +453,32 @@ func (c *Node) recordCure(ctx context.Context, u UnitConfig, incID, detail strin
 	if len(res.Stages) > 0 {
 		modelName = res.Stages[len(res.Stages)-1].Model
 	}
+	if errorSig == "" {
+		errorSig = detail
+	}
+	fix := res.FixSummary
+	if fix == "" {
+		fix = res.Summary
+	}
 	if c.mem != nil {
 		abID := protocol.NewIncidentID()
 		sStart := time.Now().UTC()
 		merr := c.mem.Store(ctx, memory.Antibody{
-			ID:         abID,
-			IncidentID: incID,
-			Host:       c.cfg.Host,
-			Unit:       u.Name,
-			ErrorSig:   detail,
-			FixSummary: res.Summary,
-			Outcome:    "cured",
-			Status:     "provisional",
-			Model:      modelName,
+			ID:            abID,
+			SchemaVersion: memory.CurrentSchemaVersion,
+			Source:        memory.SourceEpisodic,
+			IncidentID:    incID,
+			Host:          c.cfg.Host,
+			Unit:          u.Name,
+			ErrorSig:      errorSig,
+			RootCause:     res.RootCause,
+			FixSummary:    fix,
+			Verdict:       res.Verdict,
+			ChangedFiles:  changedFiles,
+			DiffSummary:   diffSummary,
+			Outcome:       "cured",
+			Status:        "provisional",
+			Model:         modelName,
 		})
 		sEnd := time.Now().UTC()
 		if merr != nil {
@@ -439,6 +492,7 @@ func (c *Node) recordCure(ctx context.Context, u UnitConfig, incID, detail strin
 				StartedAt:  sEnd,
 				VerifyAt:   sEnd.Add(time.Duration(c.cfg.DurabilityVerifySec) * time.Second),
 			}
+			c.saveDurabilityLocked()
 			c.mu.Unlock()
 		}
 		if c.opik != nil {

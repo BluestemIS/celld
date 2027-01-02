@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -47,20 +49,41 @@ type Config struct {
 	MinScore      float64         `yaml:"min_score"`       // default 0.55
 }
 
+const (
+	// CurrentSchemaVersion is the current payload schema version for Antibody records.
+	CurrentSchemaVersion = 2
+
+	SourceEpisodic = "episodic"
+	SourceCurated  = "curated"
+)
+
 // Antibody represents a stored incident remedy ("cured") or anti-memory ("failed_attempt").
 type Antibody struct {
-	ID         string     `json:"id"`
-	IncidentID string     `json:"incident_id"`
-	Host       string     `json:"host"`
-	Unit       string     `json:"unit"`
-	ErrorSig   string     `json:"error_sig"`
-	RootCause  string     `json:"root_cause,omitempty"`
-	FixSummary string     `json:"fix_summary,omitempty"`
-	Outcome    string     `json:"outcome"`          // cured | failed_attempt
-	Status     string     `json:"status,omitempty"` // provisional | verified | relapsed
-	VerifiedAt *time.Time `json:"verified_at,omitempty"`
-	Model      string     `json:"model,omitempty"`
-	Timestamp  time.Time  `json:"ts"`
+	ID            string     `json:"id"`
+	SchemaVersion int        `json:"schema_version,omitempty"`
+	Source        string     `json:"source,omitempty"` // episodic | curated (empty = legacy episodic)
+	KBPath        string     `json:"kb_path,omitempty"`
+	Title         string     `json:"title,omitempty"`
+	IncidentID    string     `json:"incident_id,omitempty"`
+	Host          string     `json:"host,omitempty"`
+	Hosts         []string   `json:"hosts,omitempty"`
+	Unit          string     `json:"unit"`
+	Units         []string   `json:"units,omitempty"`
+	Tags          []string   `json:"tags,omitempty"`
+	ErrorSig      string     `json:"error_sig"`
+	RootCause     string     `json:"root_cause,omitempty"`
+	FixSummary    string     `json:"fix_summary,omitempty"`
+	Verdict       string     `json:"verdict,omitempty"`
+	ChangedFiles  []string   `json:"changed_files,omitempty"`
+	DiffSummary   string     `json:"diff_summary,omitempty"`
+	Outcome       string     `json:"outcome"`          // cured | failed_attempt
+	Status        string     `json:"status,omitempty"` // provisional | verified | relapsed | draft | deprecated | revoked
+	Revoked       bool       `json:"revoked,omitempty"`
+	RevokedReason string     `json:"revoked_reason,omitempty"`
+	ContentHash   string     `json:"content_hash,omitempty"`
+	VerifiedAt    *time.Time `json:"verified_at,omitempty"`
+	Model         string     `json:"model,omitempty"`
+	Timestamp     time.Time  `json:"ts"`
 }
 
 // Hit is a scored similarity match returned by Recall.
@@ -81,6 +104,19 @@ func New(cfg Config) *Client {
 	if !cfg.Enabled || strings.TrimSpace(cfg.QdrantURL) == "" || strings.TrimSpace(cfg.EmbedURL) == "" {
 		return nil
 	}
+	return newClient(cfg)
+}
+
+// NewQdrantOnly creates a Client for Qdrant payload/point operations that do not require an embeddings endpoint
+// (e.g. Get, ScrollAll, Delete, Revoke). Returns nil if QdrantURL is empty.
+func NewQdrantOnly(cfg Config) *Client {
+	if strings.TrimSpace(cfg.QdrantURL) == "" {
+		return nil
+	}
+	return newClient(cfg)
+}
+
+func newClient(cfg Config) *Client {
 	if cfg.Collection == "" {
 		cfg.Collection = "rhizod_antibodies"
 	}
@@ -98,6 +134,14 @@ func New(cfg Config) *Client {
 		cfg:  cfg,
 		http: &http.Client{Timeout: 8 * time.Second},
 	}
+}
+
+// Collection returns the configured Qdrant collection name.
+func (c *Client) Collection() string {
+	if c == nil {
+		return ""
+	}
+	return c.cfg.Collection
 }
 
 // EnsureCollection idempotently creates the Qdrant collection with Cosine distance.
@@ -127,6 +171,9 @@ func (c *Client) Embed(ctx context.Context, text string) ([]float32, error) {
 	if c == nil {
 		return nil, fmt.Errorf("memory client disabled")
 	}
+	if strings.TrimSpace(c.cfg.EmbedURL) == "" {
+		return nil, fmt.Errorf("embed_url not configured")
+	}
 	var out struct {
 		Data []struct {
 			Embedding []float32 `json:"embedding"`
@@ -145,8 +192,14 @@ func (c *Client) Embed(ctx context.Context, text string) ([]float32, error) {
 	return out.Data[0].Embedding, nil
 }
 
-// Store embeds and upserts an Antibody into Qdrant.
+// Store embeds and upserts an Antibody into Qdrant using default embedding text.
 func (c *Client) Store(ctx context.Context, ab Antibody) error {
+	embedText := strings.TrimSpace(fmt.Sprintf("%s %s %s %s", ab.Unit, ab.ErrorSig, ab.RootCause, ab.FixSummary))
+	return c.Upsert(ctx, ab, embedText)
+}
+
+// Upsert embeds embedText and upserts an Antibody into Qdrant.
+func (c *Client) Upsert(ctx context.Context, ab Antibody, embedText string) error {
 	if c != nil && !c.cfg.Gate.Allow("memory", c.cfg.Collection) {
 		return fmt.Errorf("authority denied memory write")
 	}
@@ -163,7 +216,6 @@ func (c *Client) Store(ctx context.Context, ab Antibody) error {
 	if ab.Timestamp.IsZero() {
 		ab.Timestamp = time.Now().UTC()
 	}
-	embedText := strings.TrimSpace(fmt.Sprintf("%s %s %s %s", ab.Unit, ab.ErrorSig, ab.RootCause, ab.FixSummary))
 	vec, err := c.Embed(ctx, embedText)
 	if err != nil {
 		return err
@@ -176,6 +228,125 @@ func (c *Client) Store(ctx context.Context, ab Antibody) error {
 		}},
 	}
 	_, err = c.doJSON(ctx, http.MethodPut, fmt.Sprintf("%s/collections/%s/points?wait=true", c.cfg.QdrantURL, c.cfg.Collection), reqBody, nil)
+	return err
+}
+
+// Get retrieves a single Antibody by Qdrant point ID.
+func (c *Client) Get(ctx context.Context, pointID string) (*Antibody, error) {
+	if c == nil {
+		return nil, fmt.Errorf("memory client disabled")
+	}
+	pointID = strings.TrimSpace(pointID)
+	if pointID == "" {
+		return nil, fmt.Errorf("empty point id")
+	}
+	var resp struct {
+		Result struct {
+			ID      any      `json:"id"`
+			Payload Antibody `json:"payload"`
+		} `json:"result"`
+	}
+	endpoint := fmt.Sprintf("%s/collections/%s/points/%s", c.cfg.QdrantURL, c.cfg.Collection, url.PathEscape(pointID))
+	if _, err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
+		return nil, err
+	}
+	ab := resp.Result.Payload
+	if ab.ID == "" && resp.Result.ID != nil {
+		ab.ID = fmt.Sprint(resp.Result.ID)
+	}
+	return &ab, nil
+}
+
+// ScrollAll paginates through all points matching optional Qdrant filter without requiring an embeddings endpoint.
+func (c *Client) ScrollAll(ctx context.Context, filter map[string]any, pageSize int) ([]Antibody, error) {
+	if c == nil {
+		return nil, fmt.Errorf("memory client disabled")
+	}
+	if pageSize <= 0 {
+		pageSize = 200
+	}
+	var all []Antibody
+	var offset any
+	for {
+		reqBody := map[string]any{
+			"limit":        pageSize,
+			"with_payload": true,
+			"with_vector":  false,
+		}
+		if filter != nil {
+			reqBody["filter"] = filter
+		}
+		if offset != nil {
+			reqBody["offset"] = offset
+		}
+		var resp struct {
+			Result struct {
+				Points []struct {
+					ID      any      `json:"id"`
+					Payload Antibody `json:"payload"`
+				} `json:"points"`
+				NextPageOffset any `json:"next_page_offset"`
+			} `json:"result"`
+		}
+		status, err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/collections/%s/points/scroll", c.cfg.QdrantURL, c.cfg.Collection), reqBody, &resp)
+		if err != nil {
+			if status == http.StatusNotFound {
+				return nil, nil
+			}
+			return nil, err
+		}
+		for _, p := range resp.Result.Points {
+			ab := p.Payload
+			if ab.ID == "" && p.ID != nil {
+				ab.ID = fmt.Sprint(p.ID)
+			}
+			all = append(all, ab)
+		}
+		if resp.Result.NextPageOffset == nil || len(resp.Result.Points) == 0 {
+			break
+		}
+		offset = resp.Result.NextPageOffset
+	}
+	return all, nil
+}
+
+// Delete removes the given point IDs from Qdrant.
+func (c *Client) Delete(ctx context.Context, ids []string) error {
+	if c != nil && !c.cfg.Gate.Allow("memory", c.cfg.Collection) {
+		return fmt.Errorf("authority denied memory write")
+	}
+	if c == nil || len(ids) == 0 {
+		return nil
+	}
+	reqBody := map[string]any{
+		"points": ids,
+	}
+	_, err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/collections/%s/points/delete?wait=true", c.cfg.QdrantURL, c.cfg.Collection), reqBody, nil)
+	return err
+}
+
+// Revoke quarantines an antibody point in Qdrant by setting revoked=true and status="revoked".
+func (c *Client) Revoke(ctx context.Context, pointID, reason string) error {
+	if c != nil && !c.cfg.Gate.Allow("memory", c.cfg.Collection) {
+		return fmt.Errorf("authority denied memory write")
+	}
+	if c == nil {
+		return nil
+	}
+	pointID = strings.TrimSpace(pointID)
+	if pointID == "" {
+		return fmt.Errorf("empty point id")
+	}
+	payload := map[string]any{
+		"revoked":        true,
+		"status":         "revoked",
+		"revoked_reason": strings.TrimSpace(reason),
+	}
+	reqBody := map[string]any{
+		"points":  []string{pointID},
+		"payload": payload,
+	}
+	_, err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/collections/%s/points/payload?wait=true", c.cfg.QdrantURL, c.cfg.Collection), reqBody, nil)
 	return err
 }
 
@@ -203,21 +374,42 @@ func (c *Client) UpdateStatus(ctx context.Context, pointID, outcome, status stri
 	return err
 }
 
-// Recall embeds queryText and retrieves similar antibodies (both cured and failed_attempt).
+// Recall embeds queryText and retrieves similar antibodies (remedies followed by anti-memory warnings).
 func (c *Client) Recall(ctx context.Context, queryText string) ([]Hit, error) {
+	rr, err := c.RecallForHost(ctx, queryText, "")
+	if err != nil {
+		return nil, err
+	}
+	hits := make([]Hit, 0, len(rr.Remedies)+len(rr.Warnings))
+	hits = append(hits, rr.Remedies...)
+	hits = append(hits, rr.Warnings...)
+	return hits, nil
+}
+
+// RecallForHost embeds queryText, applies 3-way quarantine/disposition filtering and source/status ranking boosts,
+// and returns partitioned Remedies (top TopK) and anti-memory Warnings (up to 2).
+func (c *Client) RecallForHost(ctx context.Context, queryText, host string) (RecallResult, error) {
 	if c == nil {
-		return nil, nil
+		return RecallResult{}, nil
 	}
 	// Recall must not create a missing collection.
 	vec, err := c.Embed(ctx, queryText)
 	if err != nil {
-		return nil, err
+		return RecallResult{}, err
+	}
+	limit := c.cfg.TopK * 4
+	if limit < 12 {
+		limit = 12
+	}
+	rawThreshold := c.cfg.MinScore - maxBoost
+	if rawThreshold < 0 {
+		rawThreshold = 0
 	}
 	reqBody := map[string]any{
 		"vector":          vec,
-		"limit":           c.cfg.TopK,
+		"limit":           limit,
 		"with_payload":    true,
-		"score_threshold": c.cfg.MinScore,
+		"score_threshold": rawThreshold,
 	}
 	var resp struct {
 		Result []struct {
@@ -227,17 +419,48 @@ func (c *Client) Recall(ctx context.Context, queryText string) ([]Hit, error) {
 		} `json:"result"`
 	}
 	if _, err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/collections/%s/points/search", c.cfg.QdrantURL, c.cfg.Collection), reqBody, &resp); err != nil {
-		return nil, err
+		return RecallResult{}, err
 	}
-	hits := make([]Hit, 0, len(resp.Result))
+	var remedies, warnings []Hit
 	for _, r := range resp.Result {
-		hits = append(hits, Hit{
+		ab := r.Payload
+		if ab.ID == "" && r.ID != nil {
+			ab.ID = fmt.Sprint(r.ID)
+		}
+		disp, _ := Classify(ab, host)
+		if disp == DispositionQuarantined {
+			continue
+		}
+		boosted := applyBoost(r.Score, ab)
+		if boosted < c.cfg.MinScore {
+			continue
+		}
+		hit := Hit{
 			ID:       fmt.Sprint(r.ID),
-			Score:    r.Score,
-			Antibody: r.Payload,
+			Score:    boosted,
+			Antibody: ab,
+		}
+		switch disp {
+		case DispositionRemedy:
+			remedies = append(remedies, hit)
+		case DispositionAntiMemory:
+			warnings = append(warnings, hit)
+		}
+	}
+	sortHits := func(s []Hit) {
+		sort.SliceStable(s, func(i, j int) bool {
+			return s[i].Score > s[j].Score
 		})
 	}
-	return hits, nil
+	sortHits(remedies)
+	sortHits(warnings)
+	if len(remedies) > c.cfg.TopK {
+		remedies = remedies[:c.cfg.TopK]
+	}
+	if len(warnings) > maxAntiMemoryWarnings {
+		warnings = warnings[:maxAntiMemoryWarnings]
+	}
+	return RecallResult{Remedies: remedies, Warnings: warnings}, nil
 }
 
 func (c *Client) doJSON(ctx context.Context, method, url string, body any, out any) (int, error) {

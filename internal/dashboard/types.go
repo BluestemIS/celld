@@ -284,9 +284,11 @@ type SnapshotCounts struct {
 	ActiveIncidents       int `json:"active_incidents"`
 	CriticalIncidents     int `json:"critical_incidents"`
 	AntibodiesTotal       int `json:"antibodies_total"`
+	AntibodiesCurated     int `json:"antibodies_curated"`
 	AntibodiesVerified    int `json:"antibodies_verified"`
 	AntibodiesProvisional int `json:"antibodies_provisional"`
 	AntibodiesRelapsed    int `json:"antibodies_relapsed"`
+	AntibodiesRevoked     int `json:"antibodies_revoked"`
 	AntibodiesLegacy      int `json:"antibodies_legacy"`
 	ProposalsTotal        int `json:"proposals_total"`
 	ProposalsMerged       int `json:"proposals_merged"`

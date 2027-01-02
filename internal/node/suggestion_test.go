@@ -453,11 +453,11 @@ func TestSuggestionsOnDisk(t *testing.T) {
 	res := ai.Result{Verdict: "CHANGE", Changes: map[string]string{local: "b\n"}}
 	good := c.trials
 	c.trials = dir + "/missing/suggestions.json"
-	if c.propose(context.Background(), c.cfg.Units[0], "i", "d", res) || c.suggested[unit] != nil {
+	if c.propose(context.Background(), c.cfg.Units[0], "i", "d", "sig", res) || c.suggested[unit] != nil {
 		t.Error("suggested a change that it could not write down")
 	}
 	c.trials = good
-	if !c.propose(context.Background(), c.cfg.Units[0], "i", "d", res) || c.suggested[unit] == nil {
+	if !c.propose(context.Background(), c.cfg.Units[0], "i", "d", "sig", res) || c.suggested[unit] == nil {
 		t.Error("not suggested")
 	}
 }

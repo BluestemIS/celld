@@ -78,3 +78,12 @@ A hypervisor goes step by step: `plan`, `packages`, `restart`. It restarts only 
 - Two reviewers on one physical machine are not independent. The `hypervisor` in `trusted_keys.yaml` must be the truth.
 - The dashboard has no login. It is read-only, but it shows host names and incidents. Let only your proxy reach it (`allow_from`).
 - The routes between brokers accept every certificate of your CA. Use a CA of its own for the mesh, and let only brokers reach port 6222.
+
+## Two-layer knowledge base & episodic memory
+
+`rhizod` treats memory as advisory-only context (never execution authority):
+
+1. **Episodic memory (Qdrant `rhizod_antibodies`):** `rhizod serve` automatically stores T2 outcomes (`provisional`, `verified`, `relapsed`, `failed_attempt`) with normalized, redacted log-derived error signatures, structured root causes, verdicts, and pre-convergence diffs. Pending durability watches persist in `durability.json` across node restarts.
+2. **Curated knowledge base (Git-backed `kb/*.md`):** Human-reviewed Markdown entries with strict YAML frontmatter are the durable source of truth. Fleet nodes never hold Git write access; on the Steward/management host, `rhizod kb sync` incrementally embeds and upserts `verified` entries into Qdrant (using deterministic UUIDv5 point IDs from `kb_path`) and prunes deleted, `draft`, `deprecated`, or `revoked` entries. Qdrant can be rebuilt at any time with `rhizod kb reindex`.
+
+Recall runs strictly inside `rhizod serve` before invoking `rhizod ai` over its Unix socket, applying 3-way quarantine/disposition filtering (curated/verified remedies boosted, revoked/deprecated/draft/future-schema records dropped, failed/relapsed attempts separated into anti-memory warnings). See [docs/kb-and-memory-plan.md](kb-and-memory-plan.md) for the full design.

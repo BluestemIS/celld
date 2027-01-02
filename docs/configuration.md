@@ -163,3 +163,27 @@ The sensor reports "unknown" once the file is three minutes old.
 
 - `opik: {url, project, ca_file}` sends traces of incidents to [Opik](https://github.com/comet-ml/opik).
 - `memory` keeps what helped in earlier incidents in [Qdrant](https://qdrant.tech). It only gives hints to a session and never permits anything. With `qdrant_key_file`, rhizod sends the API key in that file; it reads the file for each request.
+
+## Curated knowledge base (`rhizod kb`)
+
+Curated entries live as Markdown files with YAML frontmatter under `kb/<unit-or-topic>/<slug>.md` (see [examples/kb/demo-db.service/example-stale-lock.md](../examples/kb/demo-db.service/example-stale-lock.md)). Keep `kb/` in `protected_paths` on the Steward so automated agents cannot mark drafts `status: verified`.
+
+```bash
+rhizod kb validate -dir kb [-c /etc/rhizod/steward.yaml]          # fail-closed YAML, duplicate ID, secret/canary check
+rhizod kb new -dir kb -unit demo-db.service -title "My manual fix"
+rhizod kb promote -c /etc/rhizod/steward.yaml -dir kb -id <antibody-id>
+rhizod kb sync -c /etc/rhizod/steward.yaml -dir kb               # incremental upsert + prune (requires enforce)
+rhizod kb reindex -c /etc/rhizod/steward.yaml -dir kb            # full re-embed from Git (requires enforce)
+rhizod kb revoke -c /etc/rhizod/steward.yaml -id <id> -reason "outdated"
+rhizod kb search -c /etc/rhizod/steward.yaml "lock file already exists"
+```
+
+Example Git `post-merge` hook on the management/Steward host:
+
+```sh
+#!/bin/sh
+set -eu
+rhizod kb sync -c /etc/rhizod/steward.yaml -dir /var/lib/rhizod/steward/repo/kb
+```
+
+Ambassador can optionally attach read-only hints from `curated`/`verified` entries to human-attention alerts (`escalated`, `relapsed`, `rolled_back`, `undone`) when `kb_recall_enabled: true`, `qdrant_url`, and `embed_url` are configured. It always fails open with a 2-second timeout.
