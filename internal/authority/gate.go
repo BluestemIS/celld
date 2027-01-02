@@ -17,11 +17,11 @@ type Authorizer interface{ Evaluate(Request) Decision }
 
 // Roles come from command dispatch, never from a message or YAML.
 var catalog = map[string][]string{
-	"serve":        {"restart", "update_packages", "restart_host", "investigate", "memory", "inhibit", "propose", "converge"},
+	"serve":        {"restart", "reload_unit", "update_packages", "restart_host", "clean_ephemeral", "investigate", "memory", "inhibit", "propose", "converge"},
 	"reviewer":     {"review"},
 	"ai":           {"investigate"},
 	"steward":      {"review_request", "commit", "state"},
-	"warden":       {"lease", "restart_oci", "snapshot", "prune", "grant", "restore", "start", "update_packages", "restart_host"},
+	"warden":       {"lease", "restart_oci", "stop_replica", "snapshot", "prune", "grant", "restore", "start", "update_packages", "restart_host"},
 	"ambassador":   {"notify"},
 	"perimeter":    {},
 	"dashboard":    {},
@@ -30,7 +30,7 @@ var catalog = map[string][]string{
 	"propose":      {"propose"},
 	"converge":     {"converge"},
 	"snapshot-req": {"request", "verify"},
-	"execd":        {"restart_unit", "reload_unit", "apply_managed_file", "update_packages", "restart_host", "lease"},
+	"execd":        {"restart_unit", "reload_unit", "apply_managed_file", "update_packages", "restart_host", "clean_ephemeral", "lease"},
 }
 
 // Gate binds a closed set of effects to an immutable role and mode.

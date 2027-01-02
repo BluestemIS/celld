@@ -14,9 +14,12 @@ import (
 
 	"github.com/BluestemIS/rhizod/internal/ai"
 	"github.com/BluestemIS/rhizod/internal/authority"
+	"github.com/BluestemIS/rhizod/internal/baseline"
 	"github.com/BluestemIS/rhizod/internal/budget"
+	"github.com/BluestemIS/rhizod/internal/discover"
 	"github.com/BluestemIS/rhizod/internal/envelope"
 	"github.com/BluestemIS/rhizod/internal/executor"
+	"github.com/BluestemIS/rhizod/internal/fleet"
 	"github.com/BluestemIS/rhizod/internal/gitops"
 	"github.com/BluestemIS/rhizod/internal/memory"
 	"github.com/BluestemIS/rhizod/internal/mesh"
@@ -25,6 +28,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/redact"
 	"github.com/BluestemIS/rhizod/internal/remedy"
+	"github.com/BluestemIS/rhizod/internal/runway"
 	"github.com/BluestemIS/rhizod/internal/selfcare"
 )
 
@@ -49,9 +53,11 @@ type UnitConfig struct {
 	DependsOn []string `yaml:"depends_on,omitempty"`
 	Evidence  []string `yaml:"evidence,omitempty"` // logs and settings that an AI session gets a copy of
 
-	Observe       bool `yaml:"observe,omitempty"`         // only report this unit, also when the node acts
-	ProbeFailures int  `yaml:"probe_failures,omitempty"`  // so many looks in a row must fail while the unit runs, starts or stops. 0 is 1
-	StartLimitSec int  `yaml:"start_limit_sec,omitempty"` // so long may it take until it answers after a restart by the node. 0 is 30
+	Observe           bool   `yaml:"observe,omitempty"`              // only report this unit, also when the node acts
+	ProbeFailures     int    `yaml:"probe_failures,omitempty"`       // so many looks in a row must fail while the unit runs, starts or stops. 0 is 1
+	StartLimitSec     int    `yaml:"start_limit_sec,omitempty"`      // so long may it take until it answers after a restart by the node. 0 is 30
+	ProbeExpectBody   string `yaml:"probe_expect_body,omitempty"`    // optional substring assertion on probe_url response
+	ProbeMaxLatencyMs int    `yaml:"probe_max_latency_ms,omitempty"` // optional latency ceiling in ms on probe_url response
 }
 
 const (
@@ -78,10 +84,13 @@ func checkUnits(units []UnitConfig) error {
 	return nil
 }
 
+const defaultDepProbeFailures = 3
+
 // DependencyConfig describes an external upstream dependency probed by this node.
 type DependencyConfig struct {
-	Name     string `yaml:"name"`
-	ProbeURL string `yaml:"probe_url"`
+	Name          string `yaml:"name"`
+	ProbeURL      string `yaml:"probe_url"`
+	ProbeFailures int    `yaml:"probe_failures,omitempty"` // consecutive failed probes before publishing unreachable. 0 defaults to 3
 }
 
 // AppConfig is something that people use on this host and that systemd knows nothing about, such as a container. It must
@@ -101,6 +110,9 @@ type Config struct {
 	Memory              memory.Config      `yaml:"memory,omitempty"`
 	GitOps              GitOpsConfig       `yaml:"gitops,omitempty"`
 	SelfCare            selfcare.Config    `yaml:"self_care,omitempty"`
+	Discover            discover.Config    `yaml:"discover,omitempty"`
+	Baseline            baseline.Config    `yaml:"baseline,omitempty"`
+	Runway              runway.Config      `yaml:"runway,omitempty"`
 	Undo                UndoConfig         `yaml:"undo,omitempty"`
 	MetricsFile         string             `yaml:"metrics_file"`
 	ExecutorSocket      string             `yaml:"executor_socket"` // the node itself restarts and writes nothing
@@ -143,6 +155,10 @@ type Node struct {
 	guard       *envelope.Guard // states from the Steward
 	metrics     *probe.Metrics
 	care        *selfcare.Keeper
+	discover    *discover.Keeper
+	baseline    *baseline.Keeper
+	runway      *runway.Keeper
+	breaker     *fleet.Breaker
 	hands       executor.Hands
 	undo        *undo                // nil without self_care.snapshot
 	files       *gitops.Setup        // nil without GitOps
@@ -155,10 +171,15 @@ type Node struct {
 	activeIncidents   map[string]string           // unit -> incidentID
 	unitStates        map[string]string           // unit -> last systemd state
 	missed            map[string]int              // unit -> failed probes in a row while it runs. Only for Tick
+	depMissed         map[string]int              // dep -> failed probes in a row. Only for Tick
 	blind             map[string]int              // unit -> looks in a row that gave no state. Only for Tick
 	lastHealth        map[string]bool             // unit -> healthy when its state was last known. Only for Tick
 	apps              []error                     // what each of cfg.Apps last said, nil before the first look. Only for Tick
 	inhibitedNow      map[string]bool             // unit -> currently suppressed
+	runwayLastClean   time.Time
+	runwayLastReload  map[string]time.Time
+	runwayActCounts   map[string]int64
+	watchdogSeen      map[string]bool
 	trials            string                      // file for suggested
 	durabilityFile    string                      // file for pendingDurability
 	suggested         map[string]*suggestion      // unit -> change that waits for its approval
@@ -251,6 +272,7 @@ func New(cfg Config, nc *mesh.Client, sys probe.SystemdRunner, exec executor.Cal
 		unitStates:        make(map[string]string),
 		inhibitedNow:      make(map[string]bool),
 		missed:            make(map[string]int),
+		depMissed:         make(map[string]int),
 		blind:             make(map[string]int),
 		lastHealth:        make(map[string]bool),
 		refused:           make(map[string]string),
@@ -281,6 +303,10 @@ func New(cfg Config, nc *mesh.Client, sys probe.SystemdRunner, exec executor.Cal
 	c.trials = filepath.Join(filepath.Dir(cfg.BudgetFile), "suggestions.json")
 	c.durabilityFile = filepath.Join(filepath.Dir(cfg.BudgetFile), "durability.json")
 	c.care = selfcare.New(cfg.SelfCare, c.audit)
+	c.discover = newDiscoverKeeper(cfg, nil)
+	c.baseline = newBaselineKeeper(cfg)
+	c.runway = newRunwayKeeper(cfg, nil)
+	c.breaker = fleet.NewBreaker(fleet.BreakerConfig{})
 	c.hands = executor.Hands{Host: cfg.Host, Caller: exec}
 	if cfg.SelfCare.Act && cfg.SelfCare.Snapshot && nc.Gate().Mode() == authority.Enforce {
 		var uerr error
@@ -317,6 +343,63 @@ func New(cfg Config, nc *mesh.Client, sys probe.SystemdRunner, exec executor.Cal
 // SetProbeFunc overrides HTTP probing (used in tests).
 func (c *Node) SetProbeFunc(fn func(ctx context.Context, url string, timeout time.Duration) (int, error)) {
 	c.probeFn = fn
+}
+
+// SetDiscoveryScanner overrides the passive discovery scanner (used in tests).
+func (c *Node) SetDiscoveryScanner(sc discover.Scanner) {
+	c.discover = newDiscoverKeeper(c.cfg, sc)
+}
+
+func newDiscoverKeeper(cfg Config, sc discover.Scanner) *discover.Keeper {
+	if !cfg.Discover.Enabled {
+		return nil
+	}
+	dcfg := cfg.Discover
+	if dcfg.StateFile == "" && cfg.BudgetFile != "" {
+		dcfg.StateFile = filepath.Join(filepath.Dir(cfg.BudgetFile), "discovery.json")
+	}
+	managed := make(map[string]bool, len(cfg.Units))
+	provides := make(map[string][]string, len(cfg.Units))
+	for _, u := range cfg.Units {
+		managed[u.Name] = true
+		if len(u.Provides) > 0 {
+			provides[u.Name] = slices.Clone(u.Provides)
+		}
+	}
+	return discover.New(dcfg, cfg.Host, managed, provides, sc)
+}
+
+func newBaselineKeeper(cfg Config) *baseline.Keeper {
+	if !cfg.Baseline.Enabled {
+		return nil
+	}
+	bcfg := cfg.Baseline
+	if bcfg.StateFile == "" && cfg.BudgetFile != "" {
+		bcfg.StateFile = filepath.Join(filepath.Dir(cfg.BudgetFile), "baselines.json")
+	}
+	return baseline.New(bcfg, cfg.Host)
+}
+
+func newRunwayKeeper(cfg Config, col runway.Collector) *runway.Keeper {
+	if !cfg.Runway.Enabled {
+		return nil
+	}
+	rcfg := cfg.Runway
+	if rcfg.StateFile == "" && cfg.BudgetFile != "" {
+		rcfg.StateFile = filepath.Join(filepath.Dir(cfg.BudgetFile), "runway.json")
+	}
+	units := make([]string, 0, len(cfg.Units))
+	for _, u := range cfg.Units {
+		if u.Name != "" {
+			units = append(units, u.Name)
+		}
+	}
+	return runway.New(rcfg, cfg.Host, units, col)
+}
+
+// SetRunwayCollector overrides the runway collector (used in tests).
+func (c *Node) SetRunwayCollector(col runway.Collector) {
+	c.runway = newRunwayKeeper(c.cfg, col)
 }
 
 // Run executes the node loop (and the optional Pull-GitOps converger) until ctx is cancelled.
@@ -363,6 +446,14 @@ func (c *Node) Tick(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
+			limit := dep.ProbeFailures
+			if limit <= 0 {
+				limit = defaultDepProbeFailures
+			}
+			if c.depMissed[dep.Name]++; c.depMissed[dep.Name] < limit {
+				c.logLocal("dep_probe_missed", dep.Name, fmt.Sprintf("%d of %d: %v", c.depMissed[dep.Name], limit, err))
+				continue
+			}
 			if c.nc.Connected() {
 				incID := ""
 				if inh, ok, ierr := c.nc.ActiveInhibit(dep.Name); ierr == nil && ok && inh.IncidentID != "" {
@@ -379,6 +470,8 @@ func (c *Node) Tick(ctx context.Context) {
 					Code:       "probe_failed",
 				})
 			}
+		} else {
+			delete(c.depMissed, dep.Name)
 		}
 	}
 
@@ -408,6 +501,9 @@ func (c *Node) Tick(ctx context.Context) {
 		unitHealthy[u.Name] = healthy
 
 		if healthy {
+			if c.missed[u.Name] > 0 && c.baseline != nil {
+				c.baseline.RecordTransientRecovery(u.Name, time.Now().UTC())
+			}
 			delete(c.missed, u.Name)
 			c.handleHealthy(ctx, u)
 			continue
@@ -417,8 +513,12 @@ func (c *Node) Tick(ctx context.Context) {
 		switch state {
 		case "active", "activating", "deactivating", "reloading":
 			// A busy service can miss a probe, and somebody may just be restarting it. One that has stopped is neither.
-			if c.missed[u.Name]++; c.missed[u.Name] < u.ProbeFailures {
-				c.logLocal("probe_missed", u.Name, fmt.Sprintf("%d of %d: state=%s %v", c.missed[u.Name], u.ProbeFailures, state, probeErr))
+			limit := u.ProbeFailures
+			if c.baseline != nil {
+				limit, _ = c.baseline.EffectiveProbeFailures(u.Name, limit)
+			}
+			if c.missed[u.Name]++; c.missed[u.Name] < limit {
+				c.logLocal("probe_missed", u.Name, fmt.Sprintf("%d of %d: state=%s %v", c.missed[u.Name], limit, state, probeErr))
 				continue
 			}
 		}
@@ -479,8 +579,25 @@ func (c *Node) Tick(ctx context.Context) {
 	if c.undo != nil && c.nc.Connected() {
 		c.undo.report(c.care, time.Now())
 	}
+	if now := time.Now(); c.discover != nil && c.discover.Due(now) {
+		var peers []protocol.Heartbeat
+		if c.nc.Connected() {
+			peers, _ = c.nc.ListHeartbeats()
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		_, _ = c.discover.Scan(ctx, peers, now)
+	}
+	if now := time.Now(); c.runway != nil && c.runway.Due(now) {
+		if ctx.Err() != nil {
+			return
+		}
+		_, _ = c.runway.Sample(ctx, now)
+		c.maybeRunwayAct(ctx, now, paused, safeIsland)
+	}
 	role := c.nc.Gate().Role()
-	_ = c.metrics.Flush(c.nc.Gate().Metrics() + c.care.Metrics(role) + c.budget.Metrics(role) + mesh.ControlMetrics(role, c.nc.ControlUsable()) +
+	_ = c.metrics.Flush(c.nc.Gate().Metrics() + c.care.Metrics(role) + c.discover.Metrics(role) + c.baseline.Metrics(role) + c.runway.Metrics(role) + c.runwayActMetrics(role) + c.breaker.Metrics(role, time.Now()) + c.budget.Metrics(role) + mesh.ControlMetrics(role, c.nc.ControlUsable()) +
 		c.appMetrics() + c.files.Metrics(role, time.Now()) + envelope.Metrics(c.guard) + redact.Default.Metrics(role))
 
 	if c.nc.Connected() {
@@ -492,6 +609,7 @@ func (c *Node) Tick(ctx context.Context) {
 			Paused:     paused && !safeIsland,
 			Units:      stateSnapshot,
 			Care:       c.care.Care(),
+			Discovery:  c.discover.Discovery(),
 		})
 	}
 }
@@ -528,6 +646,9 @@ func (c *Node) handleHealthy(ctx context.Context, u UnitConfig) {
 
 	if sug := c.proven(u.Name); sug != nil {
 		c.recordCure(ctx, u, sug.incident, sug.detail, sug.errorSig, sug.changedFiles, sug.diffSummary, sug.result)
+	}
+	if c.baseline != nil {
+		c.baseline.RecordHealthy(u.Name, time.Now().UTC())
 	}
 	if verifyWatch != nil && c.mem != nil {
 		now := time.Now().UTC()
@@ -670,6 +791,15 @@ func (c *Node) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 		}
 		return
 	}
+	// Observe same-hypervisor correlated multi-guest anomalies (Pillar 4).
+	if c.nc.Connected() && c.cfg.Hypervisor != "" {
+		if peers, perr := c.nc.ListHeartbeats(); perr == nil {
+			if rep, ok := fleet.DetectCorrelatedAnomaly(c.cfg.Host, c.cfg.Hypervisor, peers, time.Now().UTC(), 3); ok {
+				c.logLocal("correlated_anomaly", u.Name, fmt.Sprintf("hypervisor=%s affected=%s", rep.Hypervisor, strings.Join(rep.Affected, ",")))
+			}
+		}
+	}
+
 	// Publish Inhibit immediately for any upstream endpoints this unit provides
 	// so downstream nodes stand down even while we run our own T1/T2 recovery.
 	for _, dep := range u.Provides {
@@ -777,12 +907,35 @@ func (c *Node) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 	}
 
 	// Respect per-unit cooldown / hourly rate limit.
+	if c.baseline != nil {
+		c.baseline.RecordFailure(u.Name, time.Now().UTC())
+		if sc, scReason := c.baseline.ShouldShortCircuitT2(u.Name); sc && c.brain != nil && c.brain.Allow(u.Name) {
+			c.audit(protocol.AuditEvent{
+				Event:      "t2_short_circuit",
+				IncidentID: incID,
+				Unit:       u.Name,
+				Action:     "pi",
+				Result:     "escalated",
+				Detail:     scReason,
+			})
+			c.runBrainEscalation(ctx, u, incID, detail+"; "+scReason)
+			return
+		}
+	}
 	t1Start := time.Now().UTC()
 	restart, why := c.reflex.Allow(u.Name)
 	var err error
 	if restart {
 		// Deterministic T1 reflex (0 LLM tokens). The executor takes the lease of the host and checks everything again.
-		err = c.reflex.RestartAndVerify(ctx, u.Name, incID, u.ProbeURL, u.startLimit(), false)
+		limit := u.startLimit()
+		if c.baseline != nil {
+			baseSec := u.StartLimitSec
+			if baseSec <= 0 {
+				baseSec = startLimit
+			}
+			limit, _ = c.baseline.EffectiveStartLimit(u.Name, baseSec)
+		}
+		err = c.reflex.RestartAndVerify(ctx, u.Name, incID, u.ProbeURL, limit, false)
 		if ctx.Err() != nil {
 			return // nobody waits for the unit any more. The journal of the executor has the restart
 		}
@@ -814,6 +967,9 @@ func (c *Node) handleUnhealthy(ctx context.Context, u UnitConfig, state string, 
 		return
 	}
 	t1End := time.Now().UTC()
+	if c.baseline != nil {
+		c.baseline.RecordRestart(u.Name, t1End.Sub(t1Start), err == nil, t1End)
+	}
 	if c.opik != nil {
 		out := map[string]any{"result": "ok"}
 		if err != nil {
@@ -1091,6 +1247,7 @@ func (c *Node) runBrainEscalation(ctx context.Context, u UnitConfig, incID, deta
 			RootCause:     res.RootCause,
 			FixSummary:    fix,
 			Verdict:       res.Verdict,
+			RecalledIDs:   res.RecalledIDs,
 			Outcome:       "failed_attempt",
 			Model:         modelName,
 		})
@@ -1143,7 +1300,15 @@ func (c *Node) look(ctx context.Context, u UnitConfig) (state string, healthy bo
 		return probe.Unknown, false, err
 	}
 	if state == "active" && u.ProbeURL != "" {
-		_, probeErr = c.probeFn(ctx, u.ProbeURL, 3*time.Second)
+		probeStart := time.Now()
+		if u.ProbeExpectBody != "" || u.ProbeMaxLatencyMs > 0 {
+			_, probeErr = probe.ProbeHTTPExpect(ctx, u.ProbeURL, 3*time.Second, u.ProbeExpectBody, u.ProbeMaxLatencyMs)
+		} else {
+			_, probeErr = c.probeFn(ctx, u.ProbeURL, 3*time.Second)
+		}
+		if probeErr == nil && c.baseline != nil {
+			c.baseline.ObserveProbe(u.Name, time.Since(probeStart), true, probeStart)
+		}
 	}
 	return state, state == "active" && probeErr == nil, probeErr
 }

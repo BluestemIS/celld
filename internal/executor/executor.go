@@ -50,6 +50,7 @@ const (
 	OpApplyManagedFile = "apply_managed_file"
 	OpUpdatePackages   = "update_packages"
 	OpRestartHost      = "restart_host"
+	OpCleanEphemeral   = "clean_ephemeral"
 )
 
 const (
@@ -561,7 +562,7 @@ func (s *Server) serveConn(ctx context.Context, conn *net.UnixConn) {
 
 func catalogOp(op string) string {
 	switch op {
-	case OpReadUnitStatus, OpRestartUnit, OpReloadUnit, OpApplyManagedFile, OpUpdatePackages, OpRestartHost:
+	case OpReadUnitStatus, OpRestartUnit, OpReloadUnit, OpApplyManagedFile, OpUpdatePackages, OpRestartHost, OpCleanEphemeral:
 		return op
 	default:
 		return "unknown"
@@ -607,6 +608,8 @@ func (s *Server) Handle(ctx context.Context, peer PeerCred, req Request) Respons
 		return s.handleApplyFile(ctx, peer, req, deny)
 	case OpUpdatePackages:
 		return s.handleUpdate(ctx, peer, req, deny)
+	case OpCleanEphemeral:
+		return s.handleCleanEphemeral(ctx, peer, req, deny)
 	case OpRestartHost:
 		return s.handleRestartHost(ctx, peer, req, deny)
 	default:

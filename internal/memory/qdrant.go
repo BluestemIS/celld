@@ -82,6 +82,9 @@ type Antibody struct {
 	RevokedReason string     `json:"revoked_reason,omitempty"`
 	ContentHash   string     `json:"content_hash,omitempty"`
 	VerifiedAt    *time.Time `json:"verified_at,omitempty"`
+	SeenCount     int        `json:"seen_count,omitempty"`
+	LastSeen      *time.Time `json:"last_seen,omitempty"`
+	RecalledIDs   []string   `json:"recalled_ids,omitempty"`
 	Model         string     `json:"model,omitempty"`
 	Timestamp     time.Time  `json:"ts"`
 }
@@ -144,7 +147,8 @@ func (c *Client) Collection() string {
 	return c.cfg.Collection
 }
 
-// EnsureCollection idempotently creates the Qdrant collection with Cosine distance.
+// EnsureCollection idempotently creates the Qdrant collection with Cosine distance
+// and ensures payload indexes exist for common filter fields.
 func (c *Client) EnsureCollection(ctx context.Context) error {
 	if c != nil && !c.cfg.Gate.Allow("memory", c.cfg.Collection) {
 		return fmt.Errorf("authority denied memory write")
@@ -162,6 +166,28 @@ func (c *Client) EnsureCollection(ctx context.Context) error {
 	status, err := c.doJSON(ctx, http.MethodPut, fmt.Sprintf("%s/collections/%s", c.cfg.QdrantURL, c.cfg.Collection), body, nil)
 	if err != nil && status != http.StatusConflict {
 		return err
+	}
+	indexes := []struct {
+		field  string
+		schema string
+	}{
+		{"source", "keyword"},
+		{"status", "keyword"},
+		{"unit", "keyword"},
+		{"units", "keyword"},
+		{"outcome", "keyword"},
+		{"revoked", "bool"},
+	}
+	for _, idx := range indexes {
+		idxBody := map[string]any{
+			"field_name":   idx.field,
+			"field_schema": idx.schema,
+		}
+		istatus, ierr := c.doJSON(ctx, http.MethodPut, fmt.Sprintf("%s/collections/%s/index", c.cfg.QdrantURL, c.cfg.Collection), idxBody, nil)
+		// Older/mock servers may not implement /index or may return 409 if already present; ignore 404/405/409.
+		if ierr != nil && istatus != http.StatusConflict && istatus != http.StatusNotFound && istatus != http.StatusMethodNotAllowed {
+			return ierr
+		}
 	}
 	return nil
 }
@@ -310,6 +336,49 @@ func (c *Client) ScrollAll(ctx context.Context, filter map[string]any, pageSize 
 	return all, nil
 }
 
+// List performs a read-only scroll of stored records from Qdrant without requiring an embedding endpoint.
+func List(ctx context.Context, cfg Config, limit int) ([]Antibody, error) {
+	base := strings.TrimRight(strings.TrimSpace(cfg.QdrantURL), "/")
+	if base == "" {
+		return nil, fmt.Errorf("qdrant_url is not configured")
+	}
+	if cfg.Collection == "" {
+		cfg.Collection = "rhizod_antibodies"
+	}
+	if limit <= 0 {
+		limit = 200
+	}
+	c := &Client{
+		cfg:  Config{QdrantURL: base, QdrantKeyFile: cfg.QdrantKeyFile, Collection: cfg.Collection},
+		http: &http.Client{Timeout: 10 * time.Second},
+	}
+	reqBody := map[string]any{
+		"limit":        limit,
+		"with_payload": true,
+		"with_vector":  false,
+	}
+	var resp struct {
+		Result struct {
+			Points []struct {
+				ID      any      `json:"id"`
+				Payload Antibody `json:"payload"`
+			} `json:"points"`
+		} `json:"result"`
+	}
+	if _, err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/collections/%s/points/scroll", c.cfg.QdrantURL, c.cfg.Collection), reqBody, &resp); err != nil {
+		return nil, err
+	}
+	out := make([]Antibody, 0, len(resp.Result.Points))
+	for _, p := range resp.Result.Points {
+		ab := p.Payload
+		if ab.ID == "" {
+			ab.ID = fmt.Sprint(p.ID)
+		}
+		out = append(out, ab)
+	}
+	return out, nil
+}
+
 // Delete removes the given point IDs from Qdrant.
 func (c *Client) Delete(ctx context.Context, ids []string) error {
 	if c != nil && !c.cfg.Gate.Allow("memory", c.cfg.Collection) {
@@ -350,6 +419,22 @@ func (c *Client) Revoke(ctx context.Context, pointID, reason string) error {
 	return err
 }
 
+// UpdatePayload updates arbitrary payload fields on an existing point in Qdrant.
+func (c *Client) UpdatePayload(ctx context.Context, pointID string, payload map[string]any) error {
+	if c != nil && !c.cfg.Gate.Allow("memory", c.cfg.Collection) {
+		return fmt.Errorf("authority denied memory write")
+	}
+	if c == nil || strings.TrimSpace(pointID) == "" || len(payload) == 0 {
+		return nil
+	}
+	reqBody := map[string]any{
+		"points":  []string{strings.TrimSpace(pointID)},
+		"payload": payload,
+	}
+	_, err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/collections/%s/points/payload?wait=true", c.cfg.QdrantURL, c.cfg.Collection), reqBody, nil)
+	return err
+}
+
 // UpdateStatus updates an existing antibody's outcome, durability status, and optional verified_at timestamp.
 func (c *Client) UpdateStatus(ctx context.Context, pointID, outcome, status string, verifiedAt *time.Time) error {
 	if c != nil && !c.cfg.Gate.Allow("memory", c.cfg.Collection) {
@@ -376,7 +461,7 @@ func (c *Client) UpdateStatus(ctx context.Context, pointID, outcome, status stri
 
 // Recall embeds queryText and retrieves similar antibodies (remedies followed by anti-memory warnings).
 func (c *Client) Recall(ctx context.Context, queryText string) ([]Hit, error) {
-	rr, err := c.RecallForHost(ctx, queryText, "")
+	rr, err := c.RecallForTarget(ctx, queryText, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -389,6 +474,12 @@ func (c *Client) Recall(ctx context.Context, queryText string) ([]Hit, error) {
 // RecallForHost embeds queryText, applies 3-way quarantine/disposition filtering and source/status ranking boosts,
 // and returns partitioned Remedies (top TopK) and anti-memory Warnings (up to 2).
 func (c *Client) RecallForHost(ctx context.Context, queryText, host string) (RecallResult, error) {
+	return c.RecallForTarget(ctx, queryText, host, "")
+}
+
+// RecallForTarget embeds queryText, applies 3-way quarantine/disposition filtering, source/status boosts,
+// optional unit-match boost, and mild recency decay on episodic records.
+func (c *Client) RecallForTarget(ctx context.Context, queryText, host, unit string) (RecallResult, error) {
 	if c == nil {
 		return RecallResult{}, nil
 	}
@@ -397,9 +488,9 @@ func (c *Client) RecallForHost(ctx context.Context, queryText, host string) (Rec
 	if err != nil {
 		return RecallResult{}, err
 	}
-	limit := c.cfg.TopK * 4
-	if limit < 12 {
-		limit = 12
+	limit := c.cfg.TopK * 5
+	if limit < 15 {
+		limit = 15
 	}
 	rawThreshold := c.cfg.MinScore - maxBoost
 	if rawThreshold < 0 {
@@ -421,6 +512,7 @@ func (c *Client) RecallForHost(ctx context.Context, queryText, host string) (Rec
 	if _, err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/collections/%s/points/search", c.cfg.QdrantURL, c.cfg.Collection), reqBody, &resp); err != nil {
 		return RecallResult{}, err
 	}
+	now := time.Now().UTC()
 	var remedies, warnings []Hit
 	for _, r := range resp.Result {
 		ab := r.Payload
@@ -431,7 +523,7 @@ func (c *Client) RecallForHost(ctx context.Context, queryText, host string) (Rec
 		if disp == DispositionQuarantined {
 			continue
 		}
-		boosted := applyBoost(r.Score, ab)
+		boosted := applyBoostForTarget(r.Score, ab, unit, now)
 		if boosted < c.cfg.MinScore {
 			continue
 		}

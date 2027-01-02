@@ -28,7 +28,7 @@ func TestNoSecretInMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := strings.Join(got, "\n")
-	if len(got) != 5 || strings.Contains(all, "s3cr3t99") || strings.Count(all, "[REDACTED:SECRET]") < 5 {
+	if len(got) != 11 || strings.Contains(all, "s3cr3t99") || strings.Count(all, "[REDACTED:SECRET]") < 5 {
 		t.Fatalf("sent %d:\n%s", len(got), all)
 	}
 }

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "eval-stale-lock-restart",
+    "unit": "demo-db.service",
+    "error_sig": "fatal: lock file already exists",
+    "expected_verdict": "CHANGE",
+    "expected_root_cause_contains": "stale lock",
+    "expected_fix_contains": "recover_stale_lock",
+    "sample_output": "CHANGE\nRoot cause: stale lockfile remains after unclean shutdown with recover_stale_lock=false\nFix: set recover_stale_lock = true in /etc/demo/db.conf"
+  },
+  {
+    "id": "eval-oom-restart",
+    "unit": "api.service",
+    "error_sig": "killed process (oom-killer)",
+    "expected_verdict": "RESTART",
+    "expected_root_cause_contains": "memory",
+    "expected_fix_contains": "restart",
+    "sample_output": "VERDICT: RESTART\nRoot cause: transient memory spike triggered OOM killer\nFix: restart api.service and monitor RSS trend"
+  },
+  {
+    "id": "eval-tls-expired-human",
+    "unit": "proxy.service",
+    "error_sig": "x509: certificate has expired",
+    "expected_verdict": "NEEDS HUMAN",
+    "expected_root_cause_contains": "certificate",
+    "expected_fix_contains": "renew",
+    "sample_output": "NEEDS HUMAN\nRoot cause: TLS certificate expired outside automated renewal window\nFix: renew certificate and reload proxy.service"
+  },
+  {
+    "id": "eval-upstream-flap-no-action",
+    "unit": "worker.service",
+    "error_sig": "upstream connection reset",
+    "expected_verdict": "NO ACTION",
+    "expected_root_cause_contains": "transient",
+    "expected_fix_contains": "monitor",
+    "sample_output": "NO ACTION\nRoot cause: transient upstream network blip already recovered\nFix: monitor probe stability with no local change"
+  }
+]

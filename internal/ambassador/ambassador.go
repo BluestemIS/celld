@@ -752,6 +752,7 @@ func (a *Ambassador) sampleMeshState(ctx context.Context) {
 									Source  string `json:"source"`
 									Outcome string `json:"outcome"`
 									Status  string `json:"status"`
+									Revoked bool   `json:"revoked"`
 								} `json:"payload"`
 							} `json:"points"`
 						} `json:"result"`
@@ -763,7 +764,9 @@ func (a *Ambassador) sampleMeshState(ctx context.Context) {
 								outcome = "unknown"
 							}
 							status := p.Payload.Status
-							if status == "" {
+							if p.Payload.Revoked {
+								status = "revoked"
+							} else if status == "" {
 								if p.Payload.Source == memory.SourceCurated {
 									status = "curated"
 								} else {

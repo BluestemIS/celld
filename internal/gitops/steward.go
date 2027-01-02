@@ -36,6 +36,7 @@ type StewardConfig struct {
 	NATS            mesh.Config `yaml:"nats"`
 	Opik            opik.Config   `yaml:"opik,omitempty"`
 	Memory          memory.Config `yaml:"memory,omitempty"`
+	Earned          EarnedPolicy  `yaml:"earned,omitempty"`
 	KeyFile         string        `yaml:"key_file"`
 	TrustedKeysFile string      `yaml:"trusted_keys_file"`
 	RepoDir         string      `yaml:"repo_dir"`
@@ -75,8 +76,9 @@ type Steward struct {
 	trust *TrustStore
 	sign  *envelope.Signer
 	guard *envelope.Guard
-	files *Setup // nil without metrics
-	limit *budget.Ledger
+	files  *Setup // nil without metrics
+	limit  *budget.Ledger
+	earned *EarnedTracker
 
 	mu            sync.Mutex
 	pending       map[string]pendingReview
@@ -123,8 +125,13 @@ func NewSteward(cfg StewardConfig, nc *mesh.Client, oc *opik.Client) (*Steward, 
 	if cfg.BudgetFile == "" {
 		cfg.BudgetFile = filepath.Join(filepath.Dir(cfg.SeenFile), "proposals.json")
 	}
+	earned := NewEarnedTracker(cfg.Earned, cfg.RepoDir)
+	if err := earned.SetStateFile(filepath.Join(filepath.Dir(cfg.SeenFile), "earned_streaks.json")); err != nil {
+		log.Printf("rhizod steward: earned streaks not loaded: %v", err)
+	}
 	st := &Steward{
 		limit:         budget.Open(cfg.BudgetFile),
+		earned:        earned,
 		sign:          envelope.NewSigner(cfg.Host, envelope.Steward, priv),
 		guard:         guard,
 		files:         files,

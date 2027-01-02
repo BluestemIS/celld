@@ -77,7 +77,25 @@ type Heartbeat struct {
 	Paused     bool              `json:"paused"`
 	Units      map[string]string `json:"units,omitempty"`
 	Care       *Care             `json:"care,omitempty"`
-	Machine    *Machine          `json:"machine,omitempty"` // only from a hypervisor that looks after its own updates
+	Machine    *Machine          `json:"machine,omitempty"`   // only from a hypervisor that looks after its own updates
+	Discovery  *Discovery        `json:"discovery,omitempty"` // compact self-discovery summary for peer resolution
+}
+
+// Discovery is the compact self-discovery summary a node gossips in its heartbeat
+// so peers can resolve outbound connections to host/service names without a central registry.
+type Discovery struct {
+	Addresses    []string   `json:"addrs,omitempty"`
+	Listeners    []Listener `json:"listeners,omitempty"`
+	InferredDeps []string   `json:"inferred_deps,omitempty"`
+}
+
+// Listener advertises one non-loopback listening service discovered on a host.
+type Listener struct {
+	Unit     string   `json:"unit,omitempty"`
+	Process  string   `json:"process,omitempty"`
+	Proto    string   `json:"proto"` // tcp | tcp6
+	Port     uint16   `json:"port"`
+	Provides []string `json:"provides,omitempty"`
 }
 
 // Machine is what one hypervisor must know of the other before it goes down.
@@ -111,7 +129,7 @@ type Care struct {
 	// Update is how the own update of the night stands. One that went wrong stays here until that is settled.
 	Update string `json:"update,omitempty"`
 	Left   int    `json:"left,omitempty"` // packages that the installer left out of an update that is ok otherwise
-	// The window that Decision is for. Without them (an older release) nobody knows when the turn of this host is.
+	// The window that Decision is for. Without them (up to p1f) nobody knows when the turn of this host is.
 	WindowStart time.Time `json:"window_start,omitzero"`
 	WindowEnd   time.Time `json:"window_end,omitzero"`
 }
@@ -159,7 +177,7 @@ func PullReplyPrefix(host string) string { return fmt.Sprintf("mesh.pull.%s.", h
 
 func KeyHeartbeat(host string) string { return fmt.Sprintf("hb.%s", SanitizeToken(host)) }
 
-// SanitizeToken converts arbitrary names (like "node1:18123") into safe NATS subject/KV key tokens.
+// SanitizeToken converts arbitrary names (like "dev:18123") into safe NATS subject/KV key tokens.
 func SanitizeToken(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))

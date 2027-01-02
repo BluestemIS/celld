@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,5 +55,51 @@ func TestAmbassadorKBHintsAndFailOpen(t *testing.T) {
 	srv.Close()
 	if got := amb.lookupKBHints([]string{"demo-db.service"}, []DigestEvent{{Detail: "boom"}}); len(got) != 0 {
 		t.Fatalf("expected nil hints on failure, got %+v", got)
+	}
+}
+
+func TestAmbassadorShutdownFlushSkipsKBRecall(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Error(w, "should not be called during shutdownFlush", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	logPath := filepath.Join(t.TempDir(), "digests.jsonl")
+	amb := New(Config{
+		Host:             "ambassador",
+		DigestLogFile:    logPath,
+		QdrantURL:        srv.URL,
+		QdrantCollection: "rhizod_antibodies",
+		KBRecallEnabled:  true,
+		EmbedURL:         srv.URL + "/v1/embeddings",
+		MinScore:         0.55,
+	}, nil)
+
+	amb.mu.Lock()
+	amb.threads["inc-shutdown"] = &thread{
+		incidentID: "inc-shutdown",
+		events: []DigestEvent{
+			{Timestamp: time.Now().UTC(), Host: "node1", Event: "escalated", Unit: "demo-db.service", Detail: "still failing"},
+		},
+	}
+	amb.mu.Unlock()
+
+	amb.shutdownFlush()
+
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("shutdownFlush made %d KB recall HTTP requests, want 0", got)
+	}
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read digest log: %v", err)
+	}
+	var digest IncidentDigest
+	if err := json.Unmarshal(raw, &digest); err != nil {
+		t.Fatalf("unmarshal digest: %v", err)
+	}
+	if len(digest.KBHints) != 0 {
+		t.Fatalf("expected no KBHints on shutdown flush, got %+v", digest.KBHints)
 	}
 }

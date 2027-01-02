@@ -80,13 +80,14 @@ type StageResult struct {
 
 // Result is the overall outcome of Investigate.
 type Result struct {
-	Verdict    string
-	RootCause  string
-	FixSummary string
-	Summary    string
-	Stages     []StageResult
-	CostUSD    float64
-	Changes    map[string]string // suggested content by path, only with the verdict CHANGE
+	Verdict     string
+	RootCause   string
+	FixSummary  string
+	Summary     string
+	Stages      []StageResult
+	CostUSD     float64
+	Changes     map[string]string // suggested content by path, only with the verdict CHANGE
+	RecalledIDs []string          // antibody/KB point IDs injected into the prompt
 }
 
 // Runner executes tiered headless Pi sessions (local model first, then the fallback provider).
@@ -210,10 +211,11 @@ func writeModelsJSON(agentHome, provider, baseURL, token, model string) error {
 	return os.WriteFile(filepath.Join(dir, "models.json"), data, 0o600)
 }
 
-// recall gives what the fleet remembers of incidents like this one, for the prompt.
-func (r *Runner) recall(ctx context.Context, inc Incident) (notes string) {
+// recall gives what the fleet remembers of incidents like this one, for the prompt,
+// and returns the injected point IDs for citation attribution.
+func (r *Runner) recall(ctx context.Context, inc Incident) (notes string, recalledIDs []string) {
 	if r.mem == nil {
-		return ""
+		return "", nil
 	}
 	sig := strings.TrimSpace(inc.ErrorSig)
 	if sig == "" {
@@ -221,11 +223,20 @@ func (r *Runner) recall(ctx context.Context, inc Incident) (notes string) {
 	}
 	query := strings.TrimSpace(inc.Unit + " " + sig)
 	recStart := time.Now().UTC()
-	rr, merr := r.mem.RecallForHost(ctx, query, inc.Host)
+	rr, merr := r.mem.RecallForTarget(ctx, query, inc.Host, inc.Unit)
 	recEnd := time.Now().UTC()
 	topScore := 0.0
 	if len(rr.Remedies) > 0 {
 		topScore = rr.Remedies[0].Score
+	}
+	for _, h := range rr.Remedies {
+		id := strings.TrimSpace(h.ID)
+		if id == "" {
+			id = strings.TrimSpace(h.Antibody.ID)
+		}
+		if id != "" {
+			recalledIDs = append(recalledIDs, id)
+		}
 	}
 	if len(rr.Remedies) > 0 || len(rr.Warnings) > 0 {
 		var mb strings.Builder
@@ -271,10 +282,11 @@ func (r *Runner) recall(ctx context.Context, inc Incident) (notes string) {
 	}
 	if r.opik != nil {
 		out := map[string]any{
-			"hits":      len(rr.Remedies) + len(rr.Warnings),
-			"remedies":  len(rr.Remedies),
-			"warnings":  len(rr.Warnings),
-			"top_score": topScore,
+			"hits":         len(rr.Remedies) + len(rr.Warnings),
+			"remedies":     len(rr.Remedies),
+			"warnings":     len(rr.Warnings),
+			"top_score":    topScore,
+			"recalled_ids": recalledIDs,
 		}
 		if merr != nil {
 			out["error"] = merr.Error()
@@ -285,11 +297,11 @@ func (r *Runner) recall(ctx context.Context, inc Incident) (notes string) {
 			Type:      "tool",
 			StartTime: recStart,
 			EndTime:   &recEnd,
-			Input:     map[string]any{"query": query},
+			Input:     map[string]any{"query": query, "unit": inc.Unit},
 			Output:    out,
 		})
 	}
-	return notes
+	return notes, recalledIDs
 }
 
 func memoryLabel(ab memory.Antibody) string {
@@ -323,13 +335,18 @@ func (r *Runner) Investigate(ctx context.Context, inc Incident) (Result, error) 
 		return Result{Verdict: "SKIPPED", Summary: err.Error()}, nil
 	}
 
-	handoff := inc.Notes + r.recall(ctx, inc)
+	recNotes, recalledIDs := r.recall(ctx, inc)
+	handoff := inc.Notes + recNotes
 	if r.cfg.Socket != "" {
 		inc.Notes = handoff
-		return r.remote(ctx, inc)
+		res, err := r.remote(ctx, inc)
+		if len(res.RecalledIDs) == 0 {
+			res.RecalledIDs = recalledIDs
+		}
+		return res, err
 	}
 
-	var res Result
+	res := Result{RecalledIDs: recalledIDs}
 	localModel := ""
 	if r.cfg.LocalBaseURL != "" {
 		if m, err := DiscoverLocalModel(ctx, r.cfg.LocalBaseURL, r.cfg.LocalModel); err == nil {

@@ -3,6 +3,7 @@ package memory
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 // Disposition describes how a recalled Antibody may be used.
@@ -26,8 +27,14 @@ type RecallResult struct {
 const (
 	boostCuratedVerified  = 0.10
 	boostEpisodicVerified = 0.04
-	maxBoost              = boostCuratedVerified
+	boostUnitMatch        = 0.06
+	maxBoost              = boostCuratedVerified + boostUnitMatch
 	maxAntiMemoryWarnings = 2
+
+	episodicDecayGrace  = 60 * 24 * time.Hour
+	episodicDecayStep   = 30 * 24 * time.Hour
+	episodicDecayAmount = 0.01
+	episodicDecayCap    = 0.06
 )
 
 // Classify assigns a 3-way recall disposition to an Antibody for the given target host.
@@ -86,10 +93,68 @@ func rankBoost(ab Antibody) float64 {
 	return boostEpisodicVerified
 }
 
+func unitMatches(ab Antibody, targetUnit string) bool {
+	u := strings.ToLower(strings.TrimSpace(targetUnit))
+	if u == "" {
+		return false
+	}
+	if strings.ToLower(strings.TrimSpace(ab.Unit)) == u {
+		return true
+	}
+	for _, au := range ab.Units {
+		if strings.ToLower(strings.TrimSpace(au)) == u {
+			return true
+		}
+	}
+	return false
+}
+
+func recencyDecay(ab Antibody, now time.Time) float64 {
+	if strings.ToLower(strings.TrimSpace(ab.Source)) == SourceCurated {
+		return 0
+	}
+	ref := ab.Timestamp
+	if ab.LastSeen != nil && !ab.LastSeen.IsZero() {
+		ref = *ab.LastSeen
+	}
+	if ref.IsZero() || now.IsZero() {
+		return 0
+	}
+	age := now.Sub(ref)
+	if age <= episodicDecayGrace {
+		return 0
+	}
+	steps := int((age - episodicDecayGrace) / episodicDecayStep)
+	if steps <= 0 {
+		return 0
+	}
+	d := float64(steps) * episodicDecayAmount
+	if d > episodicDecayCap {
+		return episodicDecayCap
+	}
+	return d
+}
+
+// NormalizedErrorSig normalizes whitespace and casing for dedup/grouping keys.
+func NormalizedErrorSig(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
 func applyBoost(rawScore float64, ab Antibody) float64 {
+	return applyBoostForTarget(rawScore, ab, "", time.Time{})
+}
+
+func applyBoostForTarget(rawScore float64, ab Antibody, targetUnit string, now time.Time) float64 {
 	s := rawScore + rankBoost(ab)
+	if unitMatches(ab, targetUnit) {
+		s += boostUnitMatch
+	}
+	s -= recencyDecay(ab, now)
 	if s > 1.0 {
 		return 1.0
+	}
+	if s < 0 {
+		return 0
 	}
 	return s
 }

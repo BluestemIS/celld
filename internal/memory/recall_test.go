@@ -83,8 +83,8 @@ func TestRecallBoostAndPartition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seenThreshold < 0.44 || seenThreshold > 0.46 {
-		t.Fatalf("expected raw threshold near 0.45 (0.55-0.10), got %f", seenThreshold)
+	if seenThreshold < 0.38 || seenThreshold > 0.40 {
+		t.Fatalf("expected raw threshold near 0.39 (0.55-0.16), got %f", seenThreshold)
 	}
 	if len(rr.Remedies) != 2 {
 		t.Fatalf("expected 2 remedies (revoked excluded), got %d: %+v", len(rr.Remedies), rr.Remedies)

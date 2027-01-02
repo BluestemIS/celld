@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -92,6 +93,12 @@ func (ExecSystemd) Describe(ctx context.Context, unit string) map[string]string 
 
 // ProbeHTTP performs a fast HTTP GET probe and considers status < 400 healthy.
 func ProbeHTTP(ctx context.Context, url string, timeout time.Duration) (int, error) {
+	return ProbeHTTPExpect(ctx, url, timeout, "", 0)
+}
+
+// ProbeHTTPExpect performs an HTTP GET probe and optionally enforces a body substring
+// assertion (expectBody) and a latency ceiling in milliseconds (maxLatencyMs).
+func ProbeHTTPExpect(ctx context.Context, url string, timeout time.Duration, expectBody string, maxLatencyMs int) (int, error) {
 	if timeout <= 0 {
 		timeout = 3 * time.Second
 	}
@@ -101,6 +108,7 @@ func ProbeHTTP(ctx context.Context, url string, timeout time.Duration) (int, err
 	if err != nil {
 		return 0, err
 	}
+	start := time.Now()
 	client := &http.Client{Timeout: timeout}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -109,6 +117,20 @@ func ProbeHTTP(ctx context.Context, url string, timeout time.Duration) (int, err
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		return resp.StatusCode, fmt.Errorf("http %d", resp.StatusCode)
+	}
+	if maxLatencyMs > 0 {
+		if elapsed := time.Since(start); elapsed > time.Duration(maxLatencyMs)*time.Millisecond {
+			return resp.StatusCode, fmt.Errorf("probe latency %dms exceeds max %dms", elapsed.Milliseconds(), maxLatencyMs)
+		}
+	}
+	if expectBody != "" {
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		if err != nil {
+			return resp.StatusCode, fmt.Errorf("read probe body: %w", err)
+		}
+		if !strings.Contains(string(raw), expectBody) {
+			return resp.StatusCode, fmt.Errorf("probe body missing expected substring %q", expectBody)
+		}
 	}
 	return resp.StatusCode, nil
 }

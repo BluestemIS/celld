@@ -47,6 +47,12 @@ func (h Hands) Restart(ctx context.Context, unit, incident string, afterRepair b
 		Params: Params{Unit: unit, AfterRepair: afterRepair}})
 }
 
+// Reload asks for a graceful reload of unit.
+func (h Hands) Reload(ctx context.Context, unit, incident string) error {
+	return h.do(ctx, Request{IncidentID: incident, Operation: OpReloadUnit, ResourceID: "host:" + h.Host + "/unit:" + unit,
+		Params: Params{Unit: unit}})
+}
+
 // ApplyFile asks for content at local. The unit that is restarted with it comes from the policy of the executor.
 func (h Hands) ApplyFile(ctx context.Context, local string, content []byte, approval *envelope.FileApproval) error {
 	sum := sha256.Sum256(content)
@@ -62,6 +68,11 @@ func (h Hands) Update(ctx context.Context) error {
 // RestartHost asks for a restart of the host. If all goes well, nobody is left to read the answer.
 func (h Hands) RestartHost(ctx context.Context) error {
 	return h.within(ctx, downTime(h.Hypervisor), Request{IncidentID: protocol.NewIncidentID(), Operation: OpRestartHost, ResourceID: "host:" + h.Host + "/host:restart"})
+}
+
+// CleanEphemeral asks execd to free regenerated disk caches (journal, package cache, dangling docker layers, old /tmp).
+func (h Hands) CleanEphemeral(ctx context.Context) error {
+	return h.do(ctx, Request{IncidentID: protocol.NewIncidentID(), Operation: OpCleanEphemeral, ResourceID: "host:" + h.Host + "/disk:ephemeral"})
 }
 
 func (h Hands) do(ctx context.Context, req Request) error { return h.within(ctx, maxTimeout, req) }

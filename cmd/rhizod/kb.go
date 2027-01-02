@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/BluestemIS/rhizod/internal/authority"
 	"github.com/BluestemIS/rhizod/internal/kb"
@@ -42,7 +43,7 @@ func loadOptionalMarkers(cfgPath string) error {
 
 func cmdKB(ctx context.Context, args []string) error {
 	if len(args) < 1 {
-		return errors.New("usage: rhizod kb <validate|new|promote|sync|reindex|revoke|search> [flags]")
+		return errors.New("usage: rhizod kb <validate|new|promote|sync|reindex|revoke|search|gc|audit|candidates> [flags]")
 	}
 	sub := args[0]
 	rest := args[1:]
@@ -181,7 +182,7 @@ func cmdKB(ctx context.Context, args []string) error {
 		if mc == nil {
 			return fmt.Errorf("memory not enabled in %s", *cfgPath)
 		}
-		rr, err := mc.RecallForHost(ctx, query, *host)
+		rr, err := mc.RecallForTarget(ctx, query, *host, "")
 		if err != nil {
 			return err
 		}
@@ -221,7 +222,117 @@ func cmdKB(ctx context.Context, args []string) error {
 		}
 		return nil
 
+	case "gc":
+		fs := flag.NewFlagSet("kb gc", flag.ExitOnError)
+		cfgPath := fs.String("c", "/etc/rhizod/steward.yaml", "path to config with memory settings")
+		dryRun := fs.Bool("dry-run", false, "report what would be compacted/deleted without mutating Qdrant")
+		provTTL := fs.Duration("provisional-ttl", 72*time.Hour, "TTL for orphaned provisional episodic points")
+		failedTTL := fs.Duration("failed-ttl", 30*24*time.Hour, "TTL for failed_attempt/relapsed episodic points")
+		episodicTTL := fs.Duration("episodic-ttl", 180*24*time.Hour, "TTL for stale episodic points")
+		_ = fs.Parse(rest)
+		var cfg kbConfig
+		gate, err := loadYAML(*cfgPath, "kb", &cfg)
+		if err != nil {
+			return err
+		}
+		if !*dryRun && gate.Mode() != authority.Enforce {
+			return fmt.Errorf("authority denied memory write in mode %s (need enforce, or pass --dry-run)", gate.Mode())
+		}
+		cfg.Memory.Gate = gate
+		mc := memory.NewQdrantOnly(cfg.Memory)
+		if mc == nil {
+			return fmt.Errorf("memory.qdrant_url not configured in %s", *cfgPath)
+		}
+		rep, err := kb.GC(ctx, mc, kb.GCOptions{
+			DryRun:         *dryRun,
+			ProvisionalTTL: *provTTL,
+			FailedTTL:      *failedTTL,
+			EpisodicTTL:    *episodicTTL,
+		})
+		if err != nil {
+			return err
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(rep)
+
+	case "audit":
+		fs := flag.NewFlagSet("kb audit", flag.ExitOnError)
+		cfgPath := fs.String("c", "/etc/rhizod/steward.yaml", "path to config with memory settings")
+		asJSON := fs.Bool("json", false, "print output as JSON")
+		_ = fs.Parse(rest)
+		var cfg kbConfig
+		if _, err := loadYAML(*cfgPath, "kb", &cfg); err != nil {
+			return err
+		}
+		mc := memory.NewQdrantOnly(cfg.Memory)
+		if mc == nil {
+			return fmt.Errorf("memory.qdrant_url not configured in %s", *cfgPath)
+		}
+		rep, err := kb.Audit(ctx, mc)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(rep)
+		}
+		if len(rep.Entries) == 0 {
+			fmt.Printf("no recalled_ids citations recorded (scanned=%d)\n", rep.Scanned)
+			return nil
+		}
+		for _, e := range rep.Entries {
+			flag := "ok"
+			if e.Suspect {
+				flag = "SUSPECT"
+			}
+			label := e.Title
+			if label == "" {
+				label = e.KBPath
+			}
+			if label == "" {
+				label = e.ID
+			}
+			fmt.Printf("[%s] %s (cited=%d verified=%d relapsed=%d failed=%d rate=%.0f%%)\n",
+				flag, label, e.CitedTotal, e.CitedVerified, e.CitedRelapsed, e.CitedFailed, e.RelapseRate*100)
+		}
+		return nil
+
+	case "candidates":
+		fs := flag.NewFlagSet("kb candidates", flag.ExitOnError)
+		cfgPath := fs.String("c", "/etc/rhizod/steward.yaml", "path to config with memory settings")
+		dir := fs.String("dir", "kb", "directory containing curated KB Markdown entries")
+		minVerified := fs.Int("min-verified", 2, "minimum verified cures with zero relapses")
+		asJSON := fs.Bool("json", false, "print output as JSON")
+		_ = fs.Parse(rest)
+		var cfg kbConfig
+		if _, err := loadYAML(*cfgPath, "kb", &cfg); err != nil {
+			return err
+		}
+		mc := memory.NewQdrantOnly(cfg.Memory)
+		if mc == nil {
+			return fmt.Errorf("memory.qdrant_url not configured in %s", *cfgPath)
+		}
+		cands, err := kb.Candidates(ctx, mc, *dir, redact.Default, *minVerified)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(cands)
+		}
+		if len(cands) == 0 {
+			fmt.Printf("no unpromoted verified episodic candidates found (min_verified=%d)\n", *minVerified)
+			return nil
+		}
+		for _, c := range cands {
+			fmt.Printf("  %s  unit=%s  verified=%d  hosts=%d  sig=%q\n", c.AntibodyID, c.Unit, c.Verified, c.Hosts, c.ErrorSig)
+		}
+		return nil
+
 	default:
-		return fmt.Errorf("unknown kb subcommand %q (want validate|new|promote|sync|reindex|revoke|search)", sub)
+		return fmt.Errorf("unknown kb subcommand %q (want validate|new|promote|sync|reindex|revoke|search|gc|audit|candidates)", sub)
 	}
 }
