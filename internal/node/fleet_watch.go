@@ -2,12 +2,25 @@ package node
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/BluestemIS/rhizod/internal/fleet"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 )
+
+const (
+	peerRosterMaxAge   = 24 * time.Hour
+	watchdogSeenMaxAge = time.Hour
+)
+
+func (c *Node) hostGroup(host string) string {
+	if len(c.cfg.SelfCare.Group) > 1 && slices.Contains(c.cfg.SelfCare.Group, host) {
+		return strings.Join(c.cfg.SelfCare.Group, ",")
+	}
+	return ""
+}
 
 // recordFleetAudit feeds a mesh audit event into this node's decentralized circuit breaker.
 // Returns (trip, true) if this event newly opened the breaker.
@@ -30,7 +43,7 @@ func (c *Node) recordFleetAudit(ev protocol.AuditEvent, now time.Time) (fleet.Br
 	default:
 		return fleet.BreakerTrip{}, false
 	}
-	trip, tripped := c.breaker.Record(action, ev.Unit, ev.Host, "", now)
+	trip, tripped := c.breaker.Record(action, ev.Unit, ev.Host, c.hostGroup(ev.Host), now)
 	if tripped && c.nc != nil {
 		c.audit(protocol.AuditEvent{
 			Event:      "breaker_tripped",
@@ -44,6 +57,33 @@ func (c *Node) recordFleetAudit(ev protocol.AuditEvent, now time.Time) (fleet.Br
 	return trip, tripped
 }
 
+// updatePeerRoster refreshes the bounded cached peer roster so peers that go silent
+// past 2 minutes remain visible to AssignWatchdogs for staleness detection.
+func (c *Node) updatePeerRoster(peers []protocol.Heartbeat, now time.Time) []protocol.Heartbeat {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.peerRoster == nil {
+		c.peerRoster = make(map[string]protocol.Heartbeat)
+	}
+	for _, p := range peers {
+		if p.Host == "" {
+			continue
+		}
+		if prev, ok := c.peerRoster[p.Host]; !ok || p.Timestamp.After(prev.Timestamp) {
+			c.peerRoster[p.Host] = p
+		}
+	}
+	out := make([]protocol.Heartbeat, 0, len(c.peerRoster))
+	for h, p := range c.peerRoster {
+		if !p.Timestamp.IsZero() && now.Sub(p.Timestamp) > peerRosterMaxAge {
+			delete(c.peerRoster, h)
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 // evaluatePeerWatchdogs checks whether any peer assigned to this host via rendezvous hashing
 // has gone silent past staleAfter while this observer is healthy. Returns deduplicated
 // peer_silent audit events (at most one per peer per 15-minute bucket).
@@ -54,13 +94,19 @@ func (c *Node) evaluatePeerWatchdogs(peers []protocol.Heartbeat, now time.Time, 
 	if staleAfter <= 0 {
 		staleAfter = 45 * time.Second
 	}
-	assignments := fleet.AssignWatchdogs(c.cfg.Host, peers, now, 2)
+	// Pass a fresh-stamped copy into AssignWatchdogs so peers silent >2m stay assigned
+	// while we evaluate staleness against their real Timestamp.
+	rosterForAssign := make([]protocol.Heartbeat, len(peers))
+	byHost := make(map[string]protocol.Heartbeat, len(peers))
+	for i, p := range peers {
+		byHost[p.Host] = p
+		cp := p
+		cp.Timestamp = now
+		rosterForAssign[i] = cp
+	}
+	assignments := fleet.AssignWatchdogs(c.cfg.Host, rosterForAssign, now, 2)
 	if len(assignments) == 0 {
 		return nil
-	}
-	byHost := make(map[string]protocol.Heartbeat, len(peers))
-	for _, p := range peers {
-		byHost[p.Host] = p
 	}
 	bucket := now.UTC().Unix() / 900 // 15-minute dedup bucket
 	var out []protocol.AuditEvent
@@ -76,11 +122,16 @@ func (c *Node) evaluatePeerWatchdogs(peers []protocol.Heartbeat, now time.Time, 
 		incID := fmt.Sprintf("peer-silent-%s-%d", p.Host, bucket)
 		c.mu.Lock()
 		if c.watchdogSeen == nil {
-			c.watchdogSeen = make(map[string]bool)
+			c.watchdogSeen = make(map[string]time.Time)
 		}
-		already := c.watchdogSeen[incID]
+		for k, seenAt := range c.watchdogSeen {
+			if now.Sub(seenAt) > watchdogSeenMaxAge {
+				delete(c.watchdogSeen, k)
+			}
+		}
+		_, already := c.watchdogSeen[incID]
 		if !already {
-			c.watchdogSeen[incID] = true
+			c.watchdogSeen[incID] = now
 		}
 		c.mu.Unlock()
 		if already {

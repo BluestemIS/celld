@@ -742,7 +742,7 @@
                 <span class="badge ${(a.revoked || a.status === "revoked") ? "err" : a.status === "verified" ? "ok" : a.status === "relapsed" ? "err" : "violet"}">${esc((a.revoked || a.status === "revoked") ? "revoked" : a.status)}</span>
               </span>
             </div>
-            <pre>${a.kb_path ? `kb_path: ${esc(a.kb_path)}\n` : ""}verdict: ${esc(a.verdict || "—")}\nerror_sig: ${esc(a.error_sig || "—")}\nroot_cause: ${esc(a.root_cause || "—")}\nfix_summary: ${esc(a.fix_summary || "—")}${a.diff_summary ? `\ndiff:\n${esc(a.diff_summary)}` : ""}\nmodel: ${esc(a.model || "—")}</pre>
+            <pre>${a.kb_path ? `kb_path: ${esc(a.kb_path)}\n` : ""}verdict: ${esc(a.verdict || "—")}\nerror_sig: ${esc(a.error_sig || "—")}\nroot_cause: ${esc(a.root_cause || "—")}\nfix_summary: ${esc(a.fix_summary || "—")}${a.recalled_ids?.length ? `\nrecalled_ids: ${esc(a.recalled_ids.join(", "))}` : ""}${a.seen_count > 1 ? `\nseen_count: ${esc(a.seen_count)}` : ""}${a.diff_summary ? `\ndiff:\n${esc(a.diff_summary)}` : ""}\nmodel: ${esc(a.model || "—")}</pre>
           </div>`).join("");
       }
     } else {

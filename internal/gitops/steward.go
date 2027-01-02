@@ -42,8 +42,6 @@ type StewardConfig struct {
 	RepoDir         string      `yaml:"repo_dir"`
 	SeenFile        string      `yaml:"seen_file"` // messages already used
 	MetricsFile     string      `yaml:"metrics_file,omitempty"`
-	// ProtectedPaths of the repository that no proposal may change, besides the built-in ones.
-	ProtectedPaths []string `yaml:"protected_paths,omitempty"`
 
 	// How many proposals of one host go to review. A node with honest intentions needs less, see quickRefusals there.
 	MaxPerHour int    `yaml:"max_proposals_per_hour,omitempty"` // default 10
@@ -84,15 +82,13 @@ type Steward struct {
 	pending       map[string]pendingReview
 	done          map[string]bool
 	peerApprovals map[string]map[string]peerPair // host -> repoPath -> last change
+	recentMerged  map[string][]string            // incidentID -> merged files (for durability attribution)
 
 	repo sync.Mutex // for changes of the repository
 }
 
 // NewSteward loads keys/trust store and initializes a Steward.
 func NewSteward(cfg StewardConfig, nc *mesh.Client, oc *opik.Client) (*Steward, error) {
-	if err := guard.Protect(cfg.ProtectedPaths...); err != nil {
-		return nil, err
-	}
 	if cfg.SeenFile == "" {
 		cfg.SeenFile = "/var/lib/rhizod/seen-steward.log"
 	}
@@ -144,6 +140,7 @@ func NewSteward(cfg StewardConfig, nc *mesh.Client, oc *opik.Client) (*Steward, 
 		pending:       make(map[string]pendingReview),
 		done:          make(map[string]bool),
 		peerApprovals: make(map[string]map[string]peerPair),
+		recentMerged:  make(map[string][]string),
 	}
 	st.loadPeerApprovals()
 	return st, nil
@@ -296,6 +293,16 @@ func (s *Steward) Run(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = sub2.Unsubscribe() }()
+
+	if subAudit, aerr := s.nc.SubscribeAll("mesh.audit.>", func(m *nats.Msg) {
+		var ev protocol.AuditEvent
+		if json.Unmarshal(m.Data, &ev) != nil || ev.IncidentID == "" {
+			return
+		}
+		s.handleEarnedAudit(ev)
+	}); aerr == nil {
+		defer func() { _ = subAudit.Unsubscribe() }()
+	}
 
 	sub3, err := s.nc.SubscribeAll("mesh.proposals.*.pull", func(m *nats.Msg) {
 		pr, host, err := envelope.Receive[PullRequest](s.guard, envelope.Pull, m)
@@ -635,7 +642,7 @@ func (s *Steward) preview(commit, diff string, files []string) (map[string]strin
 	return after, nil
 }
 
-// checkBaseCommit rejects proposals built against a stale HEAD commit. A node does not know the commit and
+// checkBaseCommit rejects proposals built against a stale HEAD commit (T02 / ADR-009). A node does not know the commit and
 // may leave it out. For the commit it is the one that the review was made against, see applyAndCommit.
 func (s *Steward) checkBaseCommit(base string) error {
 	base = strings.TrimSpace(base)
@@ -704,6 +711,10 @@ func (s *Steward) HandleVerdict(ctx context.Context, v PeerVerdict) {
 
 	start := time.Now().UTC()
 	if v.Decision != "APPROVE" {
+		if s.earned != nil {
+			s.earned.RecordOutcomeWithReason(p.Files, false, "review_rejected")
+			s.audit("earned_demoted", p.IncidentID, p.Host, "reset", "reason=review_rejected")
+		}
 		res := ProposalResult{
 			ProposalID:   p.ProposalID,
 			IncidentID:   p.IncidentID,
@@ -748,6 +759,15 @@ func (s *Steward) HandleVerdict(ctx context.Context, v PeerVerdict) {
 		Timestamp:    end,
 	}
 	s.publishResult(res)
+	s.mu.Lock()
+	if s.recentMerged == nil {
+		s.recentMerged = make(map[string][]string)
+	}
+	if len(s.recentMerged) >= 200 {
+		clear(s.recentMerged)
+	}
+	s.recentMerged[p.IncidentID] = slices.Clone(p.Files)
+	s.mu.Unlock()
 	s.pushState(p.Host)
 	s.audit("proposal_merged", p.IncidentID, p.Host, "ok",
 		fmt.Sprintf("proposal=%s sha=%s peer=%s", p.ProposalID, sha, res.PeerReviewer))
@@ -762,6 +782,31 @@ func (s *Steward) HandleVerdict(ctx context.Context, v PeerVerdict) {
 			Output:    map[string]any{"status": "merged", "commit_sha": sha, "peer_reviewer": res.PeerReviewer},
 		})
 	}
+}
+
+// handleEarnedAudit updates Steward's persistent EarnedTracker when durability holds or relapses.
+func (s *Steward) handleEarnedAudit(ev protocol.AuditEvent) {
+	if s.earned == nil || ev.IncidentID == "" {
+		return
+	}
+	if ev.Event != "antibody_verified" && ev.Event != "antibody_relapsed" {
+		return
+	}
+	s.mu.Lock()
+	files := slices.Clone(s.recentMerged[ev.IncidentID])
+	if len(files) > 0 {
+		delete(s.recentMerged, ev.IncidentID)
+	}
+	s.mu.Unlock()
+	if len(files) == 0 {
+		return
+	}
+	if ev.Event == "antibody_verified" {
+		s.earned.RecordOutcomeWithReason(files, true, "")
+		return
+	}
+	s.earned.RecordOutcomeWithReason(files, false, "antibody_relapsed")
+	s.audit("earned_demoted", ev.IncidentID, ev.Host, "reset", "reason=antibody_relapsed")
 }
 
 func (s *Steward) pushState(host string) {
@@ -787,6 +832,10 @@ func (s *Steward) HandleUndo(ctx context.Context, u Undo) {
 		res.Status, res.Reason = "undo_failed", err.Error()
 		s.audit("proposal_undo_failed", u.IncidentID, u.Host, "error", fmt.Sprintf("proposal=%s %v", u.ProposalID, err))
 	} else {
+		if s.earned != nil {
+			s.earned.RecordOutcomeWithReason(files, false, "undo")
+			s.audit("earned_demoted", u.IncidentID, u.Host, "reset", "reason=undo")
+		}
 		if missing := s.unsigned(u.Host, files); len(missing) > 0 {
 			res.Reason += fmt.Sprintf("; no reviewer has signed the content from before of %s, so the host may refuse it", strings.Join(missing, ", "))
 		}

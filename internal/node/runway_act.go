@@ -138,6 +138,29 @@ func (c *Node) maybeRunwayActWithGate(ctx context.Context, now time.Time, gate *
 			if _, open := c.breaker.IsOpen("reload_unit", unitName, now); open {
 				continue
 			}
+			// Peer-group guard: avoid reloading while any sibling in selfcare.group is unhealthy or paused.
+			if len(c.cfg.SelfCare.Group) > 1 && c.nc != nil {
+				if !c.nc.Connected() {
+					continue
+				}
+				peers, err := c.nc.ListHeartbeats()
+				if err != nil {
+					continue
+				}
+				siblingBad := false
+				for _, p := range peers {
+					if p.Host == c.cfg.Host || !slices.Contains(c.cfg.SelfCare.Group, p.Host) {
+						continue
+					}
+					if !p.Healthy || p.Paused || p.SafeIsland {
+						siblingBad = true
+						break
+					}
+				}
+				if siblingBad {
+					continue
+				}
+			}
 			// Require learned quiet window unless exhaustion is imminent (<= 4h).
 			if f.RunwayHours > 4 {
 				if !hasQuiet || !inQuietWindow(nowHour, qStart, qEnd) {

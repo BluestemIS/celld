@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -30,6 +31,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/remedy"
 	"github.com/BluestemIS/rhizod/internal/runway"
 	"github.com/BluestemIS/rhizod/internal/selfcare"
+	"github.com/nats-io/nats.go"
 )
 
 // GitOpsConfig configures automatic signed proposal submission and Pull-GitOps convergence.
@@ -179,8 +181,11 @@ type Node struct {
 	runwayLastClean   time.Time
 	runwayLastReload  map[string]time.Time
 	runwayActCounts   map[string]int64
-	watchdogSeen      map[string]bool
-	trials            string                      // file for suggested
+	watchdogSeen      map[string]time.Time
+	peerRoster        map[string]protocol.Heartbeat
+	watchdogLastCheck time.Time
+	wasPaused         bool
+	trials            string // file for suggested
 	durabilityFile    string                      // file for pendingDurability
 	suggested         map[string]*suggestion      // unit -> change that waits for its approval
 	refused           map[string]string           // unit -> last refusal of the executor that was reported
@@ -414,6 +419,14 @@ func (c *Node) Run(ctx context.Context) error {
 			}
 		}()
 	}
+	if sub, err := c.nc.SubscribeAll("mesh.audit.>", func(m *nats.Msg) {
+		var ev protocol.AuditEvent
+		if json.Unmarshal(m.Data, &ev) == nil {
+			c.recordFleetAudit(ev, time.Now().UTC())
+		}
+	}); err == nil {
+		defer func() { _ = sub.Unsubscribe() }()
+	}
 	c.Tick(ctx)
 	ticker := time.NewTicker(time.Duration(c.cfg.PollIntervalSec) * time.Second)
 	defer ticker.Stop()
@@ -439,6 +452,13 @@ func (c *Node) Tick(ctx context.Context) {
 		return
 	}
 	safeIsland := pauseErr != nil
+	c.mu.Lock()
+	unpaused := c.wasPaused && !paused && !safeIsland
+	c.wasPaused = paused
+	c.mu.Unlock()
+	if unpaused && c.breaker != nil {
+		c.breaker.ResetAll()
+	}
 
 	// 1. Check declared upstream dependencies and publish Symptoms when unreachable.
 	for _, dep := range c.cfg.Dependencies {
@@ -588,6 +608,16 @@ func (c *Node) Tick(ctx context.Context) {
 			return
 		}
 		_, _ = c.discover.Scan(ctx, peers, now)
+	}
+	if now := time.Now(); c.nc.Connected() && !safeIsland && allHealthy && now.Sub(c.watchdogLastCheck) >= 30*time.Second {
+		c.watchdogLastCheck = now
+		if peers, err := c.nc.ListHeartbeats(); err == nil {
+			roster := c.updatePeerRoster(peers, now.UTC())
+			stale := max(45*time.Second, 3*time.Duration(c.cfg.PollIntervalSec)*time.Second)
+			for _, ev := range c.evaluatePeerWatchdogs(roster, now.UTC(), allHealthy, stale) {
+				c.audit(ev)
+			}
+		}
 	}
 	if now := time.Now(); c.runway != nil && c.runway.Due(now) {
 		if ctx.Err() != nil {

@@ -406,6 +406,12 @@ func (a *Ambassador) emitDigestWithHints(th *thread, allowKBRecall bool) {
 
 	outcome := "in_progress"
 	switch {
+	case has["breaker_tripped"]:
+		outcome = "breaker_tripped"
+	case has["peer_silent"]:
+		outcome = "peer_silent"
+	case has["earned_demoted"]:
+		outcome = "earned_demoted"
 	case has["proposal_undone"] && inPlace <= 0:
 		outcome = "undone"
 	case has["proposal_merged"]:
@@ -422,9 +428,17 @@ func (a *Ambassador) emitDigestWithHints(th *thread, allowKBRecall bool) {
 
 	severity := "info"
 	switch outcome {
-	case "rolled_back", "relapsed", "escalated", "undone":
+	case "breaker_tripped", "rolled_back", "relapsed", "escalated", "undone":
 		severity = "critical"
-	case "in_progress":
+	case "peer_silent":
+		severity = "warning"
+		for _, ev := range th.events {
+			if ev.Event == "peer_silent" && strings.Contains(ev.Detail, "correlated_hv_outage=") {
+				severity = "critical"
+				break
+			}
+		}
+	case "earned_demoted", "in_progress":
 		severity = "warning"
 	}
 

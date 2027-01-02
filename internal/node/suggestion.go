@@ -22,6 +22,7 @@ import (
 	"github.com/BluestemIS/rhizod/internal/probe"
 	"github.com/BluestemIS/rhizod/internal/protocol"
 	"github.com/BluestemIS/rhizod/internal/redact"
+	"github.com/BluestemIS/rhizod/internal/validate"
 	"github.com/nats-io/nats.go"
 )
 
@@ -392,6 +393,9 @@ func (c *Node) propose(ctx context.Context, u UnitConfig, incID, detail, errorSi
 			now, err := os.ReadFile(mf.LocalPath)
 			if err != nil {
 				return err
+			}
+			if err := validate.CheckFile(mf.LocalPath, []byte(content)); err != nil {
+				return fmt.Errorf("syntax check failed: %w", err)
 			}
 			diff, err := gitops.BuildUnifiedDiff(mf.RepoPath, string(now), content)
 			if err != nil {
